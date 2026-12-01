@@ -151,7 +151,7 @@ openssl rand -base64 24   # 32자, 영문 대소문자/숫자/`+`/`/`
   docker compose config --quiet && echo "compose config OK"
   ```
 
-- `.env`는 commit 금지(`.gitignore` 대상), 권한 `600`, 백업 시 secret으로 취급한다(§12).
+- `.env`는 commit 금지(`.gitignore` 대상), 권한 `600`. D7 일반 백업에는 넣지 않고 Bitwarden Password Manager 보관함에 암호화 사본으로 별도 보관한다(§11, §12).
 
 ---
 
@@ -226,7 +226,20 @@ git status --porcelain             # 출력 없음이어야 한다(.env, data/�
 6. §7-2~7-4로 실제 인증서 발급·적용.
 7. §5 초기 관리자 비밀번호 변경.
 8. §16-4 smoke checklist.
-9. 배포 기록: 배포한 tag, `git rev-parse HEAD`, app image ID(`docker image inspect --format '{{.Id}}' monica-lab-homepage-app:latest`), 일시를 운영 기록에 남긴다(§11).
+9. 배포 기록: 배포한 tag, `git rev-parse HEAD`, app image ID(`docker image inspect --format '{{.Id}}' monica-lab-homepage-app:latest`), 일시를 `docs/DEPLOYMENTS.md`에 기록하고 PR로 반영한다(GIT_WORKFLOW). 복원용 `deployed-<TS>.txt`는 §12대로 백업과 함께 남긴다(§11).
+
+### Launch 완료 기준
+
+최초 배포는 아래가 모두 충족되어야 완료로 판정한다.
+
+1. HTTPS: 신뢰되는 인증서로 `-k` 없이 200, HSTS 헤더(§7-4, §16-4)
+2. 관리자 접근: 로그인 성공, 비밀번호 변경 완료(§5)
+3. Smoke: §16-4의 curl과 브라우저 항목 전부 통과
+4. 인증서 갱신 검증: `renew --dry-run` 성공, timer 등록(§8)
+5. D7 백업: 첫 DB·업로드 백업과 외부 사본 확인, 매일 일정 가동(§12)
+6. 배포 기록: `docs/DEPLOYMENTS.md`와 `deployed-<TS>.txt`(§6-9)
+7. 실행 이미지: 실행 중인 app의 image ID가 검증한 image ID와 같음(§20-5)
+8. §19 표의 모든 항목이 확정 또는 완료 상태
 
 ---
 
@@ -346,15 +359,23 @@ sudo certbot certonly --webroot -w <REPO_PATH>/data/certbot -d <DOMAIN> \
 |---|---|---|---|---|
 | DB | Docker named volume `monica-lab-homepage_db_data`(compose에 이름 고정, container `/var/lib/mysql`) | 최상 | 논리 dump(§12). volume 파일 직접 복사는 사용하지 않는다 | 해당 없음 |
 | 업로드 파일 | `<REPO_PATH>/data/uploads`(→ app `/app/uploads`) | 최상(DB의 file 행과 짝) | `tar` 보관(§12) | gitignore(`data/`) |
-| `.env` | `<REPO_PATH>/.env` | 상(secret, DB volume 초기화 비밀번호와 일치해야 함) | secret으로 별도 보관 | gitignore |
-| TLS 인증서 | 원본 `/etc/letsencrypt/`(certbot), 사용본 `<REPO_PATH>/data/certs` | 중(재발급 가능) | 선택(아래) | gitignore(`data/`) |
+| `.env` | `<REPO_PATH>/.env` | 상(secret, DB volume 초기화 비밀번호와 일치해야 함) | secret으로 별도 보관: Bitwarden Password Manager 보관함 첨부 파일(암호화). D7 백업 제외 | gitignore |
+| TLS 인증서 | 원본 `/etc/letsencrypt/`(certbot), 사용본 `<REPO_PATH>/data/certs` | 중(재발급 가능) | 개인키 암호화 사본을 Bitwarden Password Manager 보관함에 둔다. 인증서는 재발급할 수 있다(아래) | gitignore(`data/`) |
 | ACME webroot | `<REPO_PATH>/data/certbot` | 하(임시 파일) | 불필요 | gitignore |
 | app image(현재·직전 release tag) | 서버 Docker image 저장소(`monica-lab-homepage-app:<TAG>`, `:latest`) | 중(빌드 머신에서 같은 tag로 재build 가능) | 불필요. rollback용으로 직전 tag image를 서버에 남긴다(§20-6) | 해당 없음 |
 | app image archive | `<IMAGE_DIR>`(서버), 빌드 머신의 저장소 밖 디렉토리 | 하(load 후 불필요) | 불필요 | 저장소 밖에 둔다 |
-| 배포 기록 | 운영 기록(배포 tag, commit, 일시) | 상(rollback·복원 기준) | 백업과 함께 기록 | 해당 없음 |
+| 배포 기록 | Git 이력: `docs/DEPLOYMENTS.md` / 복원용: 백업의 `deployed-<TS>.txt`(§12) | 상(rollback·복원 기준) | `deployed-<TS>.txt`를 백업과 함께 기록 | `docs/DEPLOYMENTS.md`만 commit(비밀값 없음) |
 
 - 인증서 백업은 필수가 아니다: 서버를 잃어도 DNS를 새 서버로 옮기고 §7로 재발급할 수 있다. 다만 `/etc/letsencrypt/`에는 ACME 계정 키와 개인키가 있으므로 백업한다면 secret으로 취급한다.
 - volume은 이름이 고정되어 있어 checkout 디렉토리 이름이 바뀌어도 같은 volume에 연결되지만, `docker compose down -v`는 이 volume을 **삭제한다**(§17).
+- Bitwarden 구분: 비밀값 사본은 Bitwarden Password Manager(Premium 개인 보관함, 첨부 파일)에 둔다. Bitwarden Authenticator는 2단계 인증 코드(TOTP) 앱으로, 사용자 iPhone에서 Face ID와 기기 암호로 잠그고 iOS 암호화 기기 백업으로 보호하며, 복구 코드는 오프라인에 따로 보관한다. 두 앱의 역할을 섞지 않는다.
+- 보관함 관리 책임자: 사용자 본인(단독).
+- 개인키 사본 확인(사용자가 직접 수행): 인증서가 갱신되면 운영 개인키와 Bitwarden 사본에서 각각 공개키 지문을 계산해 비교한다. 만료일이 바뀌었다는 사실만으로 개인키가 바뀌었다고 판단하지 않는다.
+  - a. 서버: `sudo openssl pkey -in <REPO_PATH>/data/certs/privkey.pem -pubout -outform DER | openssl dgst -sha256`(nginx가 쓰는 경로, §7-3·§17). 해시 한 줄만 출력된다. 개인키 파일은 권한 600으로 설치되므로(§7-3, §17) 읽는 왼쪽 명령에만 `sudo`를 쓴다. 오른쪽 `openssl dgst`는 공개키 데이터만 다루므로 `sudo` 없이 실행한다.
+  - b. 사용자 기기: 사용자 본인만 접근할 수 있는 디렉토리에 Bitwarden 첨부 파일을 임시로 내려받고 권한을 600으로 둔 뒤, 같은 명령(`sudo` 제외)으로 해시를 계산한다. 계산이 끝나면 사용자 기기에 내려받은 그 임시 파일을 즉시 삭제하고, 사용자 기기의 휴지통도 비운다.
+  - c. 키가 암호로 보호되어 있다면 `openssl`이 묻는 입력 창에서 직접 입력한다. 명령줄 인자(`-passin pass:…`)나 셸 기록에 남기지 않는다.
+  - d. 두 해시를 비교한다. 다르면 보관함 사본을 교체하고, a~d를 다시 수행해서 같은지 확인한다.
+  - 개인키 내용과 파일은 출력하거나, 채팅이나 AI 도구(ChatGPT, Claude Code 포함)에 전달하지 않는다. 비교에는 해시만 쓴다.
 
 ---
 
@@ -375,8 +396,8 @@ test -s <BACKUP_DIR>/db-$TS.sql && tail -n 1 <BACKUP_DIR>/db-$TS.sql   # "-- Dum
 # 2) 업로드 파일
 tar -C data -czf <BACKUP_DIR>/uploads-$TS.tar.gz uploads
 
-# 3) .env(secret) 와 배포 기록
-install -m 600 .env <BACKUP_DIR>/env-$TS
+# 3) 배포 기록
+# .env와 TLS 개인키는 D7 일반 백업(서버 내부, 외부 S3)에 넣지 않는다. 암호화 사본을 Bitwarden Password Manager 보관함에 별도로 둔다(§11).
 { git describe --tags --exact-match 2>/dev/null || echo "no-tag"; git rev-parse HEAD; docker image inspect --format '{{.Id}}' monica-lab-homepage-app:latest; } > <BACKUP_DIR>/deployed-$TS.txt
 
 chmod 600 <BACKUP_DIR>/*-$TS*
@@ -392,6 +413,35 @@ chmod 600 <BACKUP_DIR>/*-$TS*
 - **권장**: 배포/rollback/복원 등 위험 작업 직전 추가 백업, 분기 1회 복원 리허설(§13-2). 보관 기간(retention)은 계약값이 없다 - 저장 공간과 발주처 요구에 맞춰 운영자가 정한다.
 - cron 등록 예(권장 예시이며 저장소에 포함된 script가 아니다): 위 1)~3)을 운영자가 서버에 `<BACKUP_DIR>` 밖의 script 파일로 만들고 매일 새벽 실행하도록 등록한 뒤, 외부 보관 위치로 복사하는 단계를 이어 붙인다.
 
+외부 보관(D7):
+
+- 위치: AWS S3 일반 버킷, 서울 리전(`ap-northeast-2`). 공개 접근 차단, 기본 암호화는 SSE-S3. 관리 책임자는 사용자 본인(단독).
+- 보관 기간: 외부 S3 30일. 서버 내부 `<BACKUP_DIR>`는 위의 단기 보관 정책을 따른다.
+- 30일 만료 규칙은 새 백업 업로드와 외부 사본 생성이 정상인지 확인할 안전장치를 갖춘 뒤 적용한다.
+
+객체 키와 무결성:
+
+- 백업마다 날짜·시각을 넣은 고유한 객체 키를 쓴다(예: `<PREFIX>/<TS>/db-<TS>.sql`). 기존 객체 키를 다시 쓰지 않는다. 이것은 덮어쓰기를 줄이기 위한 원칙이며, 덮어쓰기를 기술적으로 완전히 막는 장치는 아니다(`s3:PutObject`는 같은 키로 쓰는 것도 허용한다).
+- 업로드하기 전에 로컬 파일의 크기와 SHA-256을 기록하고, 업로드한 뒤 객체의 크기와 체크섬이 로컬 값과 같은지 확인한다.
+- 객체 목록 조회(`s3:ListBucket`)만으로 크기와 체크섬을 모두 확인할 수 있다고 보지 않는다. 실제로 어떤 API로 체크섬을 확인할지와 그에 필요한 IAM 권한은 백업 도구를 정한 뒤 확인해 이 절에 적는다.
+- 크기나 체크섬 확인에 실패하면 그 백업을 정상 완료로 기록하지 않는다. 실패로 기록하고 원인을 확인한다.
+- 조건부 쓰기(덮어쓰기 거부)와 Versioning은 별도 미결정 사항이다. Versioning은 비용과 수명 주기 규칙을 함께 검토해야 한다.
+
+인증 방식: 전용 IAM 사용자와 최소 권한 Access Key를 쓴다. 일반 S3에서 쓸 수 있는 역할 기반 접근 경로를 공식 문서로 확인하지 못해 채택했다(Lightsail에서 역할 기반 접근이 불가능하다고 단정한 것은 아니다). 사용자, 정책, Access Key를 용도별로 나눈다.
+
+- 업로드 전용 IAM 사용자
+  - `s3:PutObject` — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`
+  - `s3:ListBucket` — 리소스 `arn:aws:s3:::<BUCKET>`, 조건 `StringLike` `"s3:prefix": "<PREFIX>/*"`
+  - 자격 증명은 서버에 둔다. `.env`, `<REPO_PATH>`, `<BACKUP_DIR>` 밖의 전용 파일에 두고, 백업을 실행하는 계정만 읽을 수 있게 한다(600). D7 백업에서 제외한다. 복구용 사본은 Bitwarden Password Manager에 둔다.
+- 복원 전용 IAM 사용자
+  - `s3:GetObject` — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`
+  - `s3:ListBucket` — 같은 리소스, 조건 `StringLike` `"s3:prefix": "<PREFIX>/*"`
+  - 자격 증명은 Bitwarden Password Manager에만 둔다. 복원할 때 필요한 환경에서만 쓰고, 서버에 상주시키지 않는다.
+- 공통
+  - `s3:prefix` 조건에 와일드카드(`*`)를 쓰면 `StringLike`를 쓴다. `StringEquals`는 와일드카드 없이 정확히 같은 값만 허용할 때 쓴다.
+  - 두 사용자 모두 `s3:DeleteObject`를 갖지 않는다. 삭제는 수명 주기 규칙에만 맡긴다.
+  - 멀티파트 업로드 권한과 체크섬 확인 권한은 백업 도구를 정한 뒤 확인할 대상이다.
+
 ---
 
 ## 13. 복원 / 복원 리허설
@@ -402,7 +452,7 @@ chmod 600 <BACKUP_DIR>/*-$TS*
 
 새 서버(빈 volume)로 복원하는 순서:
 
-1. §2/§4 준비. `.env`는 백업한 `env-<TS>`를 사용한다(새 비밀번호로 새 volume을 초기화해도 dump에는 DB 계정 정보가 없으므로 무방하다).
+1. §2/§4 준비. `.env`는 Bitwarden Password Manager 보관함의 사본을 사용한다. 새 volume을 처음 만들 때 그 `.env`의 DB 자격 증명으로 DB 계정이 새로 생성된다(§4). dump(§12, `--databases monica_lab`)에는 DB 계정·권한 정보가 포함되지 않으므로 새 계정과 충돌하지 않는다. 반면 dump에는 애플리케이션의 `admin` 행이 포함되므로, 복원한 뒤 관리자 비밀번호는 `.env`의 `ADMIN_PASSWORD`가 아니라 복원된 DB에 저장된 값이다(§5: 같은 login_id가 이미 있으면 관리자를 새로 만들지 않는다).
 2. **백업 시점의 release tag**(`deployed-<TS>.txt`)를 checkout한다. dump의 schema와 코드 버전을 맞춘다.
 3. DB만 먼저 기동해 dump를 넣는다.
 
@@ -634,10 +684,10 @@ Engineering 완료(Phase 15 개발 Task)와 실제 공개 launch 준비는 별�
 | 항목 | 담당 | 비고 |
 |---|---|---|
 | 최종 운영 도메인 / DNS 소유·관리 주체 | 발주처 | **확정**: `www.monicaenglish.com`, DNS 소유·관리 발주처(§3). DNS 레코드 설정은 배포 단계 |
-| 운영 서버/hosting 정보, SSH 접근 관리자 | 발주처/운영 | §2 |
+| 운영 서버/hosting 정보, SSH 접근 관리자 | 발주처/운영 | §2. **확정**: 운영 서버 AWS Lightsail, 서울 리전(`ap-northeast-2`). SSH 접근 관리자: 사용자 본인(단독) |
 | 브랜드 asset(로고 원본) → favicon, `og:image` | 발주처 | **완료**: 발주처 공식 로고 제공, P15-T7B 파생 asset 적용(`v1.0.0` 이후 release에 포함) |
-| 운영 `.env` 값 생성·보관 책임자 | 운영 | §4 |
-| 백업 외부 보관 위치 / 백업 책임자 / 보관 기간 | 발주처/운영 | §12 D7 필수 계약 |
+| 운영 `.env` 값 생성·보관 책임자 | 운영 | §4. **확정**: 사용자 본인(단독). 보관은 Bitwarden Password Manager(§11) |
+| 백업 외부 보관 위치 / 백업 책임자 / 보관 기간 | 발주처/운영 | §12 D7 필수 계약. **확정**: AWS S3 서울 리전(`ap-northeast-2`), SSE-S3, 공개 접근 차단, 최소 권한(업로드·복원 전용 IAM 사용자 분리), 외부 보관 30일(§12). 외부 백업 관리 책임자: 사용자 본인(단독) |
 | 관리자 비밀번호 분실 recovery 공식화/검증 | 발주처/운영 | §5 - 현재 공식 자동 복구 기능 없음, 비상 복구 후보만 기록(공식 절차 아님) |
 | Let's Encrypt 실제 발급, deploy-hook 등록, `renew --dry-run` | 운영 | §7, §8 |
 | release PR(develop → main) / `v1.0.0` tag | 개발 | GIT_WORKFLOW §6-1 |
