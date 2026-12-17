@@ -2208,6 +2208,32 @@ Release QA는 GIT_WORKFLOW.md §6-1 1단계("Phase 15 완료 → 전체 QA(JUnit
 | 발견된 blocker | 없음 |
 | Release QA 최종 판정 | **v1.1.2 RELEASE QA: PASS**(최초 전체 실행 + 실패·미실행 5건 선별 재실행 합산) |
 
+#### v1.1.2 배포 전 백업·복원 리허설
+
+이 절은 `v1.1.2` 배포 전 OPERATIONS §15-1의 "§12 백업" 선행 조건을 위해 운영 서버에서 받은 백업 1회와, 그 DB dump를 운영과 격리된 일회용 MariaDB에 복원한 §13-2 리허설 기록이다. 운영 배포 기록이 아니다(`docs/DEPLOYMENTS.md` 대상 아님).
+
+- 최종 상태: **로컬 DB 복원 리허설 성공(DB dump 한정)**. 업로드 파일 복원과 애플리케이션 전체 복구는 검증하지 않았다. D7(매일 백업·S3 외부 보관)과 OPERATIONS §6 「Launch 완료 기준」 5번은 미충족이다.
+
+| 항목 | 결과 |
+|---|---|
+| 서버 백업 | TS `20261217T150427Z`(2026-12-17 15:04:27Z), `<BACKUP_DIR>`. OPERATIONS §12 1)~3)을 수행하고 schema·flyway·counts 기록 파일을 추가로 남겼다. DB 인증은 `AUTH_MODE=env` - 컨테이너 안에서 `MYSQL_PWD`로 전달(비밀번호 값 비출력·비기록) |
+| 백업 파일 | 7개: db 15,762 / uploads 113 / deployed 120 / counts 312 / flyway 56 / schema-tables 109 / `SHA256SUMS` 573 bytes. `SHA256SUMS` SHA-256 `86ab69192a8293aff3a1daeddee67380cf2ad6c5b0d1889c3a97485dec66ff2d`, `sha256sum -c` 데이터 파일 6/6 OK |
+| dump 구조 | 1행 MariaDB sandbox 지시문(`/*M!999999\- enable the sandbox mode */`), 2행 `-- MariaDB dump` 헤더, 마지막 행 완료 표시(`-- Dump completed on`) 있음, `CREATE TABLE` 11개(= 백업 직전 운영 BASE TABLE 집합) |
+| uploads | 아카이브에 빈 `uploads/` 디렉토리만 있음(파일 0개) |
+| deployed | tag `v1.1.1` / revision `f2c974ca519a7be30c80667cd0777a654b89fcc7` / app image `sha256:699d49288f2633607a16944b4d8cf738387ab0e3d38675f97525589e3d0ae273` |
+| 이전 실패 시도 | TS `20261217T144114Z`: dump 자체는 정상 종료했으나, 백업 스크립트의 dump 헤더 검사가 MariaDB 11.4의 sandbox 지시문(1행)을 고려하지 못해 중단됐다. 부분 파일 3개가 생성되어 처리하지 않은 채 보존 중이다. 정상 백업이나 복원 검증 대상이 아니며, 삭제·정리는 별도 결정 |
+| 로컬 사본 | 운영자 PC의 저장소·OneDrive 밖 사용자 전용 ACL 디렉토리에 보관. 서버가 별도 출력한 `SHA256SUMS` 해시·7개 파일 크기와 대조 일치, 데이터 파일 6개 해시 일치. **S3 외부 보관이 아니다** |
+| 실행 일시 | 2026-12-17 15:27:30 UTC 시작(2026-12-18 00:27:30 KST), 종료 시각 기록 없음 |
+| 복원 환경 | 격리된 일회용 container `monica-u2-restore-verify-20261217T150427Z` + 전용 volume. `--network none`, host 포트 공개 없음, 기존 volume 미mount. root 비밀번호는 사용자 전용 ACL의 `--env-file`로 전달(값 비출력), `MYSQL_PWD`는 container 안에서만 사용. 사용자 정의 label `com.monica.purpose=restore-verify`·`com.monica.run=20261217T150427Z`, Compose label 없음 |
+| MariaDB 이미지 | `11.4.12`. 사용한 로컬 image `sha256:67873d30a17f6a9c331f06363b2fa15f38abca415529966d67c84f87f82439fe`. 운영 서버 같은 tag의 digest는 `sha256:4f1d8d20…5e83`으로 서로 다른 빌드 - **같은 버전(11.4.12), 다른 이미지 빌드로 복원**한 결과다(운영과 동일 image로 복원한 것이 아니다) |
+| 복원 결과 | 초기화 완료 로그(`MariaDB init process done`) 확인 후 ping 성공, `SELECT 1` 성공, import 종료 코드 0·stderr 0줄, DB `monica_lab` 존재. BASE TABLE 11개가 백업 schema 목록과 완전히 일치 |
+| 행 수 비교 | 11개 테이블 모두 **백업 직후 생성한 counts 기준값**과 일치(운영 DB 실시간 조회값과의 비교가 아니다): admin 1, flyway_schema_history 13, menu 16, page 4, site_theme_setting 1, 나머지 6개 테이블 0 |
+| Flyway | `flyway_schema_history` 13행, version 1~13, 모두 success=1 - 백업 기록(flyway 파일)과 완전히 일치 |
+| 소유권 확인 | 6항목 모두 통과: (1) container·volume 이름 (2) 생성 시각 (3) 사용자 정의 label (4) Compose label 부재 (5) volume 단독 사용 (6) image ID·mount·port·network |
+| §12·§13-2 절차와 차이 | 서버 백업: `docker compose exec` 대신 `sudo docker exec`(compose의 `.env` 읽기 회피), `MYSQL_PWD` 전달, sandbox 지시문을 허용하는 헤더 검사, schema·flyway·counts 기록 추가. 복원 리허설: 이름 접두어 `monica-u2-`, 비밀번호 전달 `--env-file`/`MYSQL_PWD`, `--network none`·label, 초기화 완료 로그 확인 추가, 행 수는 운영 DB 재조회가 아니라 백업 직후 counts 기준값과 비교, 업로드 `diff -rq` 미수행. runbook(OPERATIONS) 반영 여부는 별도 결정 |
+| 정리 완료 여부 | **미정리** - 리허설 container·volume·비밀번호 파일 보존 중. 삭제·prune 미수행(정리는 별도 승인) |
+| 한계 | 업로드 파일 복원 미검증(아카이브에 파일 0개), 애플리케이션 기동·화면 검증 없음, 운영과 다른 이미지 빌드 사용, D7·S3 외부 보관 미충족 |
+
 ### Phase 15 범위 밖(deferred, 운영 가능하나 후속 개선)
 
 비공개 게시글 첨부 URL 접근 제어, 업로드 Content-Type을 확장자 기준으로 도출, 파일 참조 확인/orphan 정리, 이미지 응답 캐시 헤더, container non-root, CKEditor self-host, Node 테스트 CI 추가, docker build CI, 관리자 세션 timeout 조정, 관리자 HTML 상세 404, 로그인 응답 시간 기반 계정 존재 추정 완화, popup focus trap/Escape focus 복귀/본문 tabindex, 이미지 대체 텍스트 입력 강제 UI(운영 안내로 대체), sitemap, canonical, gzip, CSP, SRI, image digest 고정, nginx 413 JSON 응답, CSS 구조 정리, Firefox/WebKit 전체 QA, public-console-errors 상세 화면 확대, 전체 Playwright 실행 시간 최적화(현재 HTTPS `--workers=1` 전체 약 1.2시간 - 예: 인증된 `storageState` 재사용으로 로그인 횟수를 줄이는 방안 검토, 구체 구현 방식은 미확정). P0/P1과 반드시 함께 처리해야 하는 예외 항목은 없다.
