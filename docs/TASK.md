@@ -2166,6 +2166,48 @@ Release QA는 GIT_WORKFLOW.md §6-1 1단계("Phase 15 완료 → 전체 QA(JUnit
 | 발견된 blocker | 없음 |
 | Release QA 최종 판정 | **v1.1.1 RELEASE QA: PASS** |
 
+#### v1.1.2 Release QA
+
+이 절은 `v1.1.1` 이후 출시 백업·secret 보관 정책 문서(PR #179)와 Spring Boot 기본 `UserDetailsServiceAutoConfiguration` 제외(PR #180)가 들어간 develop을 `v1.1.2` release 후보로 검증한 실행 기록이다. QA 계약은 위와 같다(GIT_WORKFLOW §6-1, ARCHITECTURE "운영 배포 계약(Phase 15)", OPERATIONS §16-4). 이번 실행은 기존 로컬 개발 stack(`https://localhost:8443`)을 쓰지 않고, 대상 commit의 `git archive` 추출본에서 `docker-compose.yml`과 QA 전용 override(project `monica-lab-qa-v112`, port 9088/9443, 별도 DB volume `monica-lab-qa-v112_db_data`)로 띄운 별도 QA stack(prod profile, 새 DB + 최소 seed)에서 수행했다. 기존 로컬 stack의 container·DB·volume과 `monica-lab-homepage-app:latest` image는 사용하거나 변경하지 않았다.
+
+- 최종 상태: **PASS** - 근거는 JUnit·Node·app image/JAR·HTTPS smoke 통과와 Playwright 353건 전부 통과 확인이다. Playwright 결과는 다음과 같이 두 번의 실행을 합산한 것이며, **353건을 한 번의 연속 실행으로 통과한 결과는 없다.**
+  - 최초 전체 실행: 348 passed / 2 failed / 3 did not run. host 메모리 부족 상태에서 browser/worker가 종료되어 PASS 조건 "Playwright 0 failed"를 충족하지 못했다.
+  - 선별 재실행: 코드/테스트/설정 변경과 자동 재실행 없이 메모리를 확보하고 승인을 받은 뒤, 같은 SHA·같은 QA stack에서 최초 실행의 실패 2건과 미실행 3건만 다시 실행했다. 결과는 5 passed / 0 failed다.
+  - 합산: 최초 실행 통과 348건과 선별 재실행 통과 5건을 합해 353건 전부의 통과를 확인했다. 이를 근거로 Release QA 최종 판정을 PASS로 한다.
+
+  이 판정은 release 후보 QA 통과를 뜻하며 운영 배포 완료를 뜻하지 않는다. 서버 전달·`docker load`·revision 검증·운영 smoke는 Launch 때 OPERATIONS §20-4/§20-5로 확인한다.
+
+| 항목 | 결과(v1.1.2) |
+|---|---|
+| 실행 날짜 | 2026-12-17(최초 전체 Playwright 10:41:10Z~11:52:53Z, 선별 재실행 12:25:44Z~12:25:54Z) |
+| 대상 develop commit SHA | `0e4642e5192b697b2e07330305015556a28ce731`(version 후보 `v1.1.2`, origin 동일) |
+| release diff(`origin/main..develop`, origin/main `f2c974c` = `v1.1.1`) | commit 4개 - `c65beb9`, `94a8b24`(PR #179 merge), `fbb815b`, `0e4642e`(PR #180 merge). 변경 파일 4개(+215/−12) - `docs/DEPLOYMENTS.md`, `docs/OPERATIONS.md`, `MonicaLabHomepageApplication.java`(`@SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)`), `UserDetailsServiceAutoConfigurationExclusionTest.java`(신규 7건). migration·application config·Dockerfile·nginx·compose·Gradle·frontend 변경 0 |
+| `./gradlew clean build` | BUILD SUCCESSFUL(2m 30s), JUnit 74개 class 804건 - failures/errors/skipped 0 |
+| Node test(`node --test src/test/js/**/*.test.js`) | 539 pass / 0 fail(Node v24.16.0) |
+| app image build(OPERATIONS §20-2 절차) | `git archive 0e4642e` 추출 파일 364개 = `git ls-tree -r --name-only` 364개, `application-local.yml` 부재. `docker build --platform linux/amd64` → `monica-lab-homepage-app:qa-v1.1.2`(image ID `sha256:81bc228d4cc81a96d3e1c81ec20c17a549a4d52871217025a0342a3111b87bba`, `linux/amd64`, revision label `0e4642e…`, version label `qa-v1.1.2`). jar 파일 이름 550개 중 `BOOT-INF/classes/application*`은 `application.yml`·`application-prod.yml`뿐(`application-local` 0개, 내용 미추출). `javap`로 main class의 `exclude = UserDetailsServiceAutoConfiguration` 확인. QA용 image이므로 운영 서버로 전달하지 않으며, release image는 `v1.1.2^{commit}` 기준으로 §20-2를 다시 수행해 build한다. `monica-lab-homepage-app:latest`(`sha256:f98b9123c4e0…`) 변경 없음 |
+| 기본 UserDetailsService 제외(prod profile) | QA app 기동 로그에서 `Using generated security password`·`inMemoryUserDetailsManager` 0건 |
+| QA stack | app `d877c38121ef`·db `292ace1ee238` healthy, nginx `6d5126fd7b03` running. Flyway 13개 적용. 자체서명 cert(CN=localhost, SAN `localhost`·`127.0.0.1`). 업로드·cert는 QA 디렉토리 bind mount. 관리자 계정과 DB 비밀번호는 QA 전용 env 파일에만 두었다(값 비기록) |
+| QA seed(데이터 조건부 테스트용) | 새 DB 초기 row 수 admin 1/banner 0/board 0/file 0/flyway_schema_history 13/home_pinned_content 0/menu 16/page 4/popup 0/program 0/site_theme_setting 1, 업로드 0개. 관리자 API로 최소 seed 생성 - board 1(S1), program 1(S2), 고정 콘텐츠 2(S3·S4), PNG 업로드 1개(S5, file 1, 68 bytes)와 이를 본문 이미지로 쓰는 GALLERY board 2. 홈 고정 카드 2개 표시, GALLERY 목록과 board 2 상세의 `/api/files/1` 참조, `/api/files/1` 200 `image/png` 확인 |
+| HTTPS smoke(QA `https://localhost:9443`) | 통과 - curl 기반 확인이며 브라우저 화면을 직접 보는 검증과는 구분한다(브라우저 동작은 Playwright로 확인). `:9088` 301 → `https://localhost/…`(포트 없음, `$host` 기준 redirect - 예상 동작), ACME 404, 자체서명 cert(CN=localhost), `/` 200 + HSTS `max-age=31536000` + `Server: nginx`, `robots.txt` 3줄, `/`·`/boards`·`/programs`·`/pages/INTRODUCTION`·`/css/home.css`(HSTS·`X-Static-Served-By`·`no-cache`) 200, `/actuator/health` `UP`, `/no-such-path` 404 HTML, 미인증 `/admin/dashboard` 302 `Location: /admin/login`, favicon·apple-touch-icon·og-default 200 `image/*`, `og:url`·`og:image`는 `https://www.monicaenglish.com/` 기준, 로그인 1회 200(`JSESSIONID` Secure/HttpOnly/SameSite=Lax, `XSRF-TOKEN` Secure, role `ROLE_ADMIN`) → `/api/admin/me`·`/admin/password`·`/admin/dashboard` 200 → 로그아웃 200 → `/api/admin/me` 401 |
+| 실행 전 Gate(seed 직후) | row 수 admin 1/banner 0/board 2/file 1/flyway_schema_history 13/home_pinned_content 2/menu 16/page 4/popup 0/program 1/site_theme_setting 1, 업로드 1개/68 bytes. Theme `SITE_THEME`/`TERRACOTTA`, 표시 항목 5개 모두 1. `ADMIN_PASSWORD` 정책 충족(값 비출력 판정) |
+| Playwright 최초 전체 실행(HTTPS, `--workers=1`) | `PLAYWRIGHT_BASE_URL=https://localhost:9443 npx playwright test -c frontend-tests/playwright.config.js --workers=1 --reporter=list,json` - **348 passed / 2 failed / 3 did not run / 0 flaky(1.2h, 4,304s)**, retry 0(config에 retries 설정 없음). 데이터 조건부 skip 0건, `ERR_*` 네트워크 오류 0건. 실패 2건은 `visual-regression.spec.js:5396` "P14-T7 목록 검색 버튼 public primary"의 1440px(`browserContext.newPage: Target crashed`, 69ms)과 375px(`worker process exited unexpectedly (code=3221225794)` - Windows `0xC0000142`)으로, 화면 assertion 전에 browser/worker가 종료됐다. 미실행 3건(`:5441`·`:5598`·`:5632` P15-T4 CKEditor)은 worker 종료로 실행되지 못했다(데이터 조건부 skip 아님). 같은 실행 중 Claude Code가 host 메모리 부족으로 실행을 감싼 shell을 종료했다. Playwright process는 끝까지 실행돼 list/json 결과는 정상 기록됐으나, 종료 코드는 기록되지 않았다(**종료 코드 미확인**). 실행 종료 무렵(11:52:49Z) 여유 물리 메모리 약 0.8GB(전체 15.7GB). 판정: PASS 조건 미충족 |
+| Playwright 선별 재실행(HTTPS, `--workers=1 --retries=0`) | 최초 실행 이후 코드/테스트/설정 변경 없음. 같은 SHA·같은 QA stack에서 여유 물리 메모리 3.09GB를 확인한 뒤 `... --workers=1 --retries=0 --reporter=list,json frontend-tests/visual-regression.spec.js:5396 …:5441 …:5598 …:5632` 실행(사전 `--list`로 정확히 5건 선택 확인) - **5 passed / 0 failed / 0 skipped / 0 flaky(9.9s)**, exit 0. browser crash·worker 종료·assertion 실패 0건. 결과는 별도 경로에 저장했고, 최초 실행 결과 파일(`list.log`·`result.json`)은 해시가 바뀌지 않아 보존을 확인했다 |
+| Playwright 합산 | 353건 전부 통과 확인(최초 전체 348 + 선별 재실행 5). 최초 실패 2건은 결과에서 지우지 않는다. 같은 테스트가 메모리를 확보한 뒤 통과했으므로, 최초 실패를 application defect로 단정하지 않는다. 353건 단일 연속 실행 결과는 없다 |
+| 429(비차단 warning) | nginx `limiting requests`/429 각 295건(QA nginx container 로그 전체 기준, 최초 전체 실행 후 측정. smoke·seed 단계 요청이 포함될 수 있으며 Playwright 구간만 분리 집계하지 않음). 운영 계약값(`5r/m`, `burst=5`)은 그대로다. 이로 인한 test failure는 없다(rate limit·helper는 변경하지 않음) |
+| DB(seed 직후 → 최초 실행 후 → 재실행 후) | 전부 delta 0: admin 1/banner 0/board 2/file 1/flyway_schema_history 13/home_pinned_content 2/menu 16/page 4/popup 0/program 1/site_theme_setting 1. seed ID(board 1·2, program 1, 고정 콘텐츠 1·2, file 1) 유지 |
+| 업로드(seed 직후 → 후) | 1개/68 bytes → 1개/68 bytes(파일 잔여 없음), 디렉토리 3개(seed 때 만든 `2026/12/17`) 변화 없음 |
+| Theme 복구 | 최초 실행 후 값(`TERRACOTTA`, 표시 항목 5개 모두 1)이 seed 직후와 같다. `updated_at`만 `19:35:28` → `20:09:40`으로 바뀌었다(최초 실행 중 갱신, 갱신한 테스트는 특정하지 않음). 선별 재실행 전후는 `updated_at`까지 동일 |
+| 관리자 비밀번호 복구 | `admin-password.spec.js:198`(최초 실행 순번 #73) passed - `finally`에서 원래 비밀번호로 되돌린 뒤 로그인 200을 assert하는 테스트다. 실행 후 별도 수동 로그인 확인은 하지 않았다 |
+| app 로그 | QA app container 로그 전체(기동~선별 재실행 후)에서 ERROR 0건 |
+| Docker health(QA stack) | 실행 후 QA app `d877c38121ef`·db `292ace1ee238` healthy, nginx `6d5126fd7b03` running, restart 0, container 재생성 없음 |
+| 기존 로컬 stack 불변 확인(container ID·StartedAt·volume) | app `2af8183ee861`·nginx `321a9f9d5658`·db `e0e1d4f51741`의 container ID와 StartedAt(2026-12-03T09:17:33Z)이 작업 전과 같고 restart 0. volume 목록은 작업 전과 같으며 QA volume `monica-lab-qa-v112_db_data` 1개만 추가됐다 |
+| Git | `develop` / HEAD `0e4642e5192b697b2e07330305015556a28ce731`(origin 동일), origin/main(`f2c974c` = `v1.1.1`) 변경 없음, tracked 변경 0, 사용자 소유 untracked `docker-compose.local-test.yml`만 존재 |
+| 실행 환경 제한(비차단) | (1) ARCHITECTURE의 로컬 HTTPS 방식(로컬 개발 compose, 8088/8443)이 아니라 같은 `docker-compose.yml` 기반 별도 QA stack(9088/9443, prod profile)에서 실행했다. (2) DB는 새 DB에 최소 seed만 넣은 상태라 v1.1.1(board 25/file 62 등)보다 데이터 규모가 작다. 데이터 조건부 skip은 0건이었다. (3) HTTPS smoke는 curl 기반이다. (4) 최초 실행은 host 메모리 부족 상태였고 종료 코드가 기록되지 않았다 |
+| QA 자원 | QA stack·QA volume·QA 디렉토리는 유지했다(정리는 별도 승인) |
+| production 영향 | 없음 - DNS/TLS/운영 서버/운영 DB 변경, release/tag, 배포 없음 |
+| 발견된 blocker | 없음 |
+| Release QA 최종 판정 | **v1.1.2 RELEASE QA: PASS**(최초 전체 실행 + 실패·미실행 5건 선별 재실행 합산) |
+
 ### Phase 15 범위 밖(deferred, 운영 가능하나 후속 개선)
 
 비공개 게시글 첨부 URL 접근 제어, 업로드 Content-Type을 확장자 기준으로 도출, 파일 참조 확인/orphan 정리, 이미지 응답 캐시 헤더, container non-root, CKEditor self-host, Node 테스트 CI 추가, docker build CI, 관리자 세션 timeout 조정, 관리자 HTML 상세 404, 로그인 응답 시간 기반 계정 존재 추정 완화, popup focus trap/Escape focus 복귀/본문 tabindex, 이미지 대체 텍스트 입력 강제 UI(운영 안내로 대체), sitemap, canonical, gzip, CSP, SRI, image digest 고정, nginx 413 JSON 응답, CSS 구조 정리, Firefox/WebKit 전체 QA, public-console-errors 상세 화면 확대, 전체 Playwright 실행 시간 최적화(현재 HTTPS `--workers=1` 전체 약 1.2시간 - 예: 인증된 `storageState` 재사용으로 로그인 횟수를 줄이는 방안 검토, 구체 구현 방식은 미확정). P0/P1과 반드시 함께 처리해야 하는 예외 항목은 없다.
