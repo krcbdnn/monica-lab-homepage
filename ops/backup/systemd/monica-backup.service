@@ -1,0 +1,19 @@
+[Unit]
+Description=Monica Lab daily DB/uploads backup and S3 upload
+After=docker.service network-online.target
+Wants=network-online.target
+RequiresMountsFor=/srv/monica-backups
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+UMask=0077
+# 비밀값은 이 파일에 두지 않는다. 자격 증명 파일 경로만 지정한다(파일: ubuntu 600, 디렉터리 700).
+Environment=AWS_SHARED_CREDENTIALS_FILE=/etc/monica-backup/aws-credentials
+Environment=AWS_CONFIG_FILE=/etc/monica-backup/aws-config
+# 잠금은 스크립트가 /run/monica-backup/backup.lock 으로 직접 잡는다(수동·배포 백업과 공용, 대기 없음).
+# 잠금 충돌 종료 코드 75도 실패로 기록된다.
+ExecStart=/usr/local/sbin/monica-backup-daily.sh
+TimeoutStartSec=30min
+Nice=10
