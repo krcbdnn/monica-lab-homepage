@@ -97,7 +97,7 @@
                 <p class="gallery-card__title" th:text="${board.title()}"></p>
             </a>
         </li>
-        <li class="text-muted" th:if="${boards.content.isEmpty()}">등록된 게시글이 없습니다.</li>
+        <li class="board-grid__empty text-muted" th:if="${boards.content.isEmpty()}">등록된 게시글이 없습니다.</li>
     </ul>
 
     <ul id="board-list" class="list-group mb-4"
