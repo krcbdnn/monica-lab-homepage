@@ -668,7 +668,9 @@ html {
 @media (min-width: 900px) {
     .site-footer__inner {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        /* 우측 사업자 정보는 내용 폭(auto)만 차지해 inner 오른쪽 끝(header/본문과 같은 정렬선)에 붙고,
+           남는 폭은 좌측 brand/nav 열(1fr)이 갖는다. 기존 1fr 1fr은 우측 열이 화면 중앙에서 시작했다. */
+        grid-template-columns: minmax(0, 1fr) auto;
         grid-template-areas:
             "brand business"
             "nav business"
@@ -1449,6 +1451,15 @@ html {
     justify-content: center;
 }
 
+/* 빈 목록 안내는 grid 셀 하나(160px)에 갇혀 "등록된 게시글이 / 없습니다."로 끊겼다. 안내 li만 전체 트랙을
+   가로지르게 해 desktop에서는 한 줄로, 좁은 화면에서는 어절 단위(keep-all)로만 줄바꿈되게 한다.
+   카드(li.gallery-card) 배치는 그대로다. */
+#board-grid .board-grid__empty {
+    grid-column: 1 / -1;
+    text-align: center;
+    word-break: keep-all;
+}
+
 /* P14-T4B: .gallery-card__link는 전역적으로 hover/focus-visible이 없다(Home 본문도 마찬가지 - #home-pinned
    만 자체 테두리 강조를 갖는다). #home-pinned와 동일한 언어(테두리 + hover/focus 시 primary 강조)를
    #board-grid에도 적용해 Program List(T4A)/Board 텍스트 목록과 같은 결의 키보드 focus 피드백을 준다.
@@ -2185,9 +2196,15 @@ html {
    DOM 없음). 본문 이미지는 모두 .ckeditor-content 안 figure라 25/50/75% resize는 줄어든 본문 폭 기준으로
    그대로 유지된다(위 image 규칙 무수정). */
 #program-detail-content,
-#board-detail-content,
-#page-detail-content {
+#board-detail-content {
     max-width: var(--reading-max);
+}
+
+/* 연구소 소개/연혁/오시는 길(home/page/detail.html 공통)은 가운데 800px 칼럼이 아니라 header·footer와 같은
+   .container 좌측 정렬선에서 시작한다. 읽기 폭(768px = --reading-max - gutter 2rem)은 자식에만 걸어
+   한 줄 길이와 CKEditor resize(%) 기준 폭은 이전과 같다. 제목·본문·빈 안내가 같은 좌측 기준선을 쓴다. */
+#page-detail-content > * {
+    max-width: calc(var(--reading-max) - 2rem);
 }
 
 /* 크기는 전역 h1 token(--fs-h1, 767.98px 이하 1.75rem)을 그대로 쓰고 간격만 지정한다. */
