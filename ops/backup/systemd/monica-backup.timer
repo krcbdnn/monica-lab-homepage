@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Monica Lab backup daily at 03:00 KST (18:00 UTC)
+
+[Timer]
+OnCalendar=*-*-* 18:00:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,3 @@
+# 운영 서버 /etc/monica-backup/aws-config 예시(비밀값 없음). 자격 증명은 별도 파일(aws-credentials, ubuntu 600)에 두며 저장소에 넣지 않는다.
+[default]
+region = ap-northeast-2
