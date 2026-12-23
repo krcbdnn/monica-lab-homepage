@@ -229,7 +229,7 @@ for f in ${FILES} "${SUMS_F}"; do
           --checksum-algorithm SHA256 \
           --checksum-sha256 "${b64}" \
           --query '[ChecksumSHA256,ServerSideEncryption]' \
-          --output text 2>"${err}") || rc=$?
+          --output text 2>|"${err}") || rc=$?
   if [ "${rc}" -ne 0 ]; then
     reason="other"
     grep -q 'PreconditionFailed' "${err}" && reason="412 key already exists"
