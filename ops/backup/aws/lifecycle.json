@@ -1,0 +1,30 @@
+{
+  "Rules": [
+    {
+      "ID": "expire-current-30d-noncurrent-30d",
+      "Filter": {
+        "Prefix": "monica-lab/prod/"
+      },
+      "Status": "Enabled",
+      "Expiration": {
+        "Days": 30
+      },
+      "NoncurrentVersionExpiration": {
+        "NoncurrentDays": 30
+      },
+      "AbortIncompleteMultipartUpload": {
+        "DaysAfterInitiation": 1
+      }
+    },
+    {
+      "ID": "cleanup-expired-delete-markers",
+      "Filter": {
+        "Prefix": "monica-lab/prod/"
+      },
+      "Status": "Enabled",
+      "Expiration": {
+        "ExpiredObjectDeleteMarker": true
+      }
+    }
+  ]
+}

@@ -1654,6 +1654,9 @@ T1부터는 코드/CSS 검토만으로 디자인 완료를 판단하지 않는�
   - **실제 브라우저 재실측**(app만 재빌드, 기존 데이터 Program 1689/1, Board 170/2509/970/14, Page INTRODUCTION + DOM 주입 합성 콘텐츠(서버 저장 없음) - 긴 문단/h2·h3/25·50·75% figure/figcaption/한글 표/긴 토큰 표/긴 URL): 8개 viewport × 7개 상세 전 조합에서 문서·상세 컨테이너 가로 overflow 0(Board 170 375px 포함), 1440~899px 컨테이너 800px/본문 768px, h1 정확히 1개, 배지 1줄, 제목 1줄(Board 170의 34자 제목만 375px에서 2줄), action/첨부 줄바꿈 이상 없음, console error/pageerror 0. 변경 전후 스크린샷(1440/375)을 비교해 가운데 칼럼·배지·버튼·75% 이미지 크기를 확인했다.
   - **테스트**: Java 신규 6건 - Program(COURSE/OPEN·SPECIAL/CLOSED 한글 배지와 raw 부재, `.is-open`은 OPEN에만, 제목이 유일한 h1), Board(4개 boardType 한글 배지와 raw 부재, 유일한 h1), Page(유일한 h1 + renderedContent 유지). 기존 테스트 무변경. Playwright는 상세 제목 selector의 정당한 계약 갱신 3곳(`PAGES` 인사말/연구소 소개 `main: 'h2'` → `'h1'`, REVIEW 상세 복귀 테스트 `'h2, .card-title'` → `'#board-detail-content h1'`)과 신규 `P14-T5: 상세 읽기 칼럼` describe 2건(1440px 컨테이너 ≤800·본문 ≤769·가운데 정렬·50% figure = 본문의 절반 ±2px·h1 1개, 375/768/1440px에서 긴 URL·긴 토큰 표의 문서/컨테이너 overflow 0과 표 폭 ≤ 본문 폭 - admin API로 생성하고 tracker로 정리). raw enum은 Java에서만 검증한다(중복 방지). `./gradlew test`/`build` BUILD SUCCESSFUL(JUnit 670/670), Node 536/536, Playwright `visual-regression.spec.js` + `public-console-errors.spec.js` 266/266 pass(0 skipped). 이 프로젝트에는 screenshot baseline이 없어(`toHaveScreenshot` 0건) assertion 기반 검증을 유지했다.
   - **후속 메모**: 375px에서 긴 한글 제목이 음절 단위로 줄바꿈된다(Board 170 "공/지" - 전역 `word-break` 기본값, T5 이전과 동일). 필요하면 P14-T7 QA에서 판단한다.
+  - **후속 변경(2026-12-23, 공개 레이아웃 보정 - 사용자 요청)**: 위 "읽기 칼럼(D1/D2)" 중 **Page 상세만** 바뀌었다. `#page-detail-content`(연구소 소개/연혁/오시는 길 등 `home/page/detail.html` 공통)는 더 이상 800px 가운데 칼럼이 아니라 일반 `.container`처럼 header·footer와 같은 공통 좌측 정렬선에서 시작하고, 읽기 폭 768px(`--reading-max` - gutter 2rem)는 자식 요소(`#page-detail-content > *`)에만 건다. 제목·본문·빈 안내(`등록된 내용이 없습니다.`)가 같은 좌측 기준선을 쓰며, 한 줄 길이와 CKEditor resize(%) 기준 폭은 이전과 같다. **Program·Board 상세(`#program-detail-content`/`#board-detail-content`)의 800px 가운데 정렬은 그대로 유지**한다(기존 Playwright 가운데 정렬 계약 무변경).
+    - 같은 변경에 포함: (1) Board GALLERY/REVIEW 빈 목록 안내(`#board-grid`의 `li.board-grid__empty`)가 grid 셀 하나(160px)에 갇혀 두 줄로 끊기던 것을 `grid-column: 1 / -1`·가운데 정렬·`word-break: keep-all`로 한 줄(좁은 화면은 어절 단위 줄바꿈)로 표시, (2) 공통 Footer desktop(900px 이상) grid를 `1fr 1fr` → `minmax(0, 1fr) auto`로 바꿔 주소·전화·사업자등록번호·도메인 묶음이 inner 오른쪽 끝(header/본문과 같은 정렬선)에 붙게 했다(899px 이하 세로 배치는 무변경). 변경 파일: `static/css/home.css`, `home/board/list.html`(class 1개 추가), 본 문서. 색상/폰트/메뉴/문구/DB/Java 무변경.
+    - 검증: `./gradlew build` 통과(JUnit 804, 실패 0). 실제 앱 화면(로컬 일회용 검증 DB + `bootRun`, Flyway 13개 적용, 빈 데이터) Playwright 실측 1440/375px × `/boards?boardType=REVIEW`, `/pages/INTRODUCTION`, `/pages/HISTORY`, `/pages/LOCATION` 8개 조합 모두 통과 - 빈 안내 1줄(1440 폭 1040px, 375 폭 336px), Page 제목·빈 안내·header 로고·footer 브랜드 좌측 x=136(1440)/16(375) 일치, footer 우측 정보 끝 = inner 오른쪽 끝(1304, 1440), 375px footer 세로 배치, 문서 가로 overflow 0, console error 0. Playwright 회귀 suite(`frontend-tests`) 전체 실행은 하지 않았다.
 
 ### P14-T6A. Accessibility Polish
 - 의존성: P14-T2, P14-T3, P14-T4B, P14-T5
@@ -2207,6 +2210,33 @@ Release QA는 GIT_WORKFLOW.md §6-1 1단계("Phase 15 완료 → 전체 QA(JUnit
 | production 영향 | 없음 - DNS/TLS/운영 서버/운영 DB 변경, release/tag, 배포 없음 |
 | 발견된 blocker | 없음 |
 | Release QA 최종 판정 | **v1.1.2 RELEASE QA: PASS**(최초 전체 실행 + 실패·미실행 5건 선별 재실행 합산) |
+
+#### v1.1.2 배포 전 백업·복원 리허설
+
+이 절은 `v1.1.2` 배포 전 OPERATIONS §15-1의 "§12 백업" 선행 조건을 위해 운영 서버에서 받은 백업 1회와, 그 DB dump를 운영과 격리된 일회용 MariaDB에 복원한 §13-2 리허설 기록이다. 운영 배포 기록이 아니다(`docs/DEPLOYMENTS.md` 대상 아님).
+
+- 최종 상태: **로컬 DB 복원 리허설 성공(DB dump 한정)**. 업로드 파일 복원과 애플리케이션 전체 복구는 검증하지 않았다. D7(매일 백업·S3 외부 보관)과 OPERATIONS §6 「Launch 완료 기준」 5번은 미충족이다.
+
+| 항목 | 결과 |
+|---|---|
+| 서버 백업 | TS `20261217T150427Z`(2026-12-17 15:04:27Z), `<BACKUP_DIR>`. OPERATIONS §12 1)~3)을 수행하고 schema·flyway·counts 기록 파일을 추가로 남겼다. DB 인증은 `AUTH_MODE=env` - 컨테이너 안에서 `MYSQL_PWD`로 전달(비밀번호 값 비출력·비기록) |
+| 백업 파일 | 7개: db 15,762 / uploads 113 / deployed 120 / counts 312 / flyway 56 / schema-tables 109 / `SHA256SUMS` 573 bytes. `SHA256SUMS` SHA-256 `86ab69192a8293aff3a1daeddee67380cf2ad6c5b0d1889c3a97485dec66ff2d`, `sha256sum -c` 데이터 파일 6/6 OK |
+| dump 구조 | 1행 MariaDB sandbox 지시문(`/*M!999999\- enable the sandbox mode */`), 2행 `-- MariaDB dump` 헤더, 마지막 행 완료 표시(`-- Dump completed on`) 있음, `CREATE TABLE` 11개(= 백업 직전 운영 BASE TABLE 집합) |
+| uploads | 아카이브에 빈 `uploads/` 디렉토리만 있음(파일 0개) |
+| deployed | tag `v1.1.1` / revision `f2c974ca519a7be30c80667cd0777a654b89fcc7` / app image `sha256:699d49288f2633607a16944b4d8cf738387ab0e3d38675f97525589e3d0ae273` |
+| 이전 실패 시도 | TS `20261217T144114Z`: dump 자체는 정상 종료했으나, 백업 스크립트의 dump 헤더 검사가 MariaDB 11.4의 sandbox 지시문(1행)을 고려하지 못해 중단됐다. 부분 파일 3개가 생성되어 처리하지 않은 채 보존 중이다. 정상 백업이나 복원 검증 대상이 아니며, 삭제·정리는 별도 결정 |
+| 로컬 사본 | 운영자 PC의 저장소·OneDrive 밖 사용자 전용 ACL 디렉토리에 보관. 서버가 별도 출력한 `SHA256SUMS` 해시·7개 파일 크기와 대조 일치, 데이터 파일 6개 해시 일치. **S3 외부 보관이 아니다** |
+| 실행 일시 | 2026-12-17 15:27:30 UTC 시작(2026-12-18 00:27:30 KST), 종료 시각 기록 없음 |
+| 복원 환경 | 격리된 일회용 container `monica-u2-restore-verify-20261217T150427Z` + 전용 volume. `--network none`, host 포트 공개 없음, 기존 volume 미mount. root 비밀번호는 사용자 전용 ACL의 `--env-file`로 전달(값 비출력), `MYSQL_PWD`는 container 안에서만 사용. 사용자 정의 label `com.monica.purpose=restore-verify`·`com.monica.run=20261217T150427Z`, Compose label 없음 |
+| MariaDB 이미지 | `11.4.12`. 사용한 로컬 image `sha256:67873d30a17f6a9c331f06363b2fa15f38abca415529966d67c84f87f82439fe`. 운영 서버 같은 tag의 digest는 `sha256:4f1d8d20…5e83`으로 서로 다른 빌드 - **같은 버전(11.4.12), 다른 이미지 빌드로 복원**한 결과다(운영과 동일 image로 복원한 것이 아니다) |
+| 복원 결과 | 초기화 완료 로그(`MariaDB init process done`) 확인 후 ping 성공, `SELECT 1` 성공, import 종료 코드 0·stderr 0줄, DB `monica_lab` 존재. BASE TABLE 11개가 백업 schema 목록과 완전히 일치 |
+| 행 수 비교 | 11개 테이블 모두 **백업 직후 생성한 counts 기준값**과 일치(운영 DB 실시간 조회값과의 비교가 아니다): admin 1, flyway_schema_history 13, menu 16, page 4, site_theme_setting 1, 나머지 6개 테이블 0 |
+| Flyway | `flyway_schema_history` 13행, version 1~13, 모두 success=1 - 백업 기록(flyway 파일)과 완전히 일치 |
+| 소유권 확인 | 6항목 모두 통과: (1) container·volume 이름 (2) 생성 시각 (3) 사용자 정의 label (4) Compose label 부재 (5) volume 단독 사용 (6) image ID·mount·port·network |
+| §12·§13-2 절차와 차이 | 서버 백업: `docker compose exec` 대신 `sudo docker exec`(compose의 `.env` 읽기 회피), `MYSQL_PWD` 전달, sandbox 지시문을 허용하는 헤더 검사, schema·flyway·counts 기록 추가. 복원 리허설: 이름 접두어 `monica-u2-`, 비밀번호 전달 `--env-file`/`MYSQL_PWD`, `--network none`·label, 초기화 완료 로그 확인 추가, 행 수는 운영 DB 재조회가 아니라 백업 직후 counts 기준값과 비교, 업로드 `diff -rq` 미수행. runbook(OPERATIONS) 반영 여부는 별도 결정 |
+| 정리 완료 여부 | **미정리** - 리허설 container·volume·비밀번호 파일 보존 중. 삭제·prune 미수행(정리는 별도 승인) |
+| 한계 | 업로드 파일 복원 미검증(아카이브에 파일 0개), 애플리케이션 기동·화면 검증 없음, 운영과 다른 이미지 빌드 사용, D7·S3 외부 보관 미충족 |
+| 정리 상태 갱신(2026-12-23) | 위 "정리 완료 여부"(미정리)는 작성 당시 상태다. 2026-12-23 사용자 승인으로 **정리함**: 리허설 container `monica-u2-restore-verify-20261217T150427Z`(삭제 직전 ID 일치 확인 후 `docker rm -f`), 전용 volume `monica-u2-restore-verify-20261217T150427Z-data`(연결 container 0 확인 후 `docker volume rm`), root 비밀번호 파일(운영자 PC 사용자 전용 ACL 디렉토리의 `restore.env`, 크기·SHA-256 확인 후 삭제)과 그 빈 상위 디렉토리. prune·이미지 삭제는 쓰지 않았다. **남아 있음(정리 안 함)**: 운영자 PC의 로컬 백업 사본 디렉토리(`20261217T150427Z`, 배포 백업 `20261222T122233Z` - 2026-12-24 존재 확인), 서버 `<BACKUP_DIR>`의 이 세트와 실패 시도 `20261217T144114Z` 부분 파일(2026-12-23 서버 읽기 전용 목록 조회에서 존재 확인, 이후 재확인 안 함. 서버 정리 기준 미정 - OPERATIONS §12) |
 
 ### Phase 15 범위 밖(deferred, 운영 가능하나 후속 개선)
 

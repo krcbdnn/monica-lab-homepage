@@ -1,0 +1,31 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "GetBackupObjectsAndVersions",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:GetObjectVersion"
+      ],
+      "Resource": "arn:aws:s3:::monica-lab-prod-backups-apne2/monica-lab/prod/*"
+    },
+    {
+      "Sid": "ListOwnPrefixAndVersions",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:ListBucketVersions"
+      ],
+      "Resource": "arn:aws:s3:::monica-lab-prod-backups-apne2",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "monica-lab/prod/",
+            "monica-lab/prod/*"
+          ]
+        }
+      }
+    }
+  ]
+}

@@ -381,7 +381,9 @@ sudo certbot certonly --webroot -w <REPO_PATH>/data/certbot -d <DOMAIN> \
 
 ## 12. 백업
 
-백업 script/자동화 코드는 **저장소에 없다**(Phase 15 결정 D7: 절차로 관리). 아래 명령을 운영자가 실행하거나 운영자가 직접 cron 등에 등록한다.
+**일일 백업** script와 systemd 설정은 저장소 `ops/backup/`에서 관리한다(D7 갱신: 2026-12, PR #186). 서버에는 저장소에 병합된 파일을 해시를 확인한 뒤 운영 경로·권한으로 설치한다(설치 위치·순서는 `ops/backup/README.md`). 아래 명령은 같은 백업의 수동 절차이며, 일일 script도 같은 내용(dump·uploads·deployed와 참고 파일, `SHA256SUMS`)을 만든다.
+
+**배포 직전 백업**(배포 요청서의 B 단계)은 일일 백업과 별개다. 배포 요청서마다 정한 script(배포 기준값 비교 포함)를 쓰며, 일일 백업 script로 대체하지 않는다. 이 문서는 배포 백업 절차를 바꾸지 않는다.
 
 ```bash
 cd <REPO_PATH>
@@ -409,38 +411,52 @@ chmod 600 <BACKUP_DIR>/*-$TS*
 
 보관(필수 계약과 권장값 구분):
 
-- **필수**(D7): DB와 업로드를 매일 백업하고, 서버 내부 단기 보관과 **서버 외부 보관 위치 최소 1곳**을 둔다. 외부 보관 위치와 책임자는 **TBD - launch 전에 확정**(§19).
+- **필수**(D7): DB와 업로드를 매일 백업하고, 서버 내부 단기 보관과 **서버 외부 보관 위치 최소 1곳**을 둔다. 외부 보관 위치와 책임자는 §19에서 확정했다(아래 "외부 보관").
 - **권장**: 배포/rollback/복원 등 위험 작업 직전 추가 백업, 분기 1회 복원 리허설(§13-2). 보관 기간(retention)은 계약값이 없다 - 저장 공간과 발주처 요구에 맞춰 운영자가 정한다.
-- cron 등록 예(권장 예시이며 저장소에 포함된 script가 아니다): 위 1)~3)을 운영자가 서버에 `<BACKUP_DIR>` 밖의 script 파일로 만들고 매일 새벽 실행하도록 등록한 뒤, 외부 보관 위치로 복사하는 단계를 이어 붙인다.
+
+일일 실행과 잠금:
+
+- 일정: 매일 **03:00 KST**. 서버 시간대가 UTC이므로 systemd timer는 `OnCalendar=*-*-* 18:00:00 UTC`(`ops/backup/systemd/monica-backup.timer`, `Persistent=true`)로 설정한다.
+- 공용 잠금: 일일 script는 `/run/monica-backup/backup.lock`을 기다리지 않고 잡는다(이미 잡혀 있으면 종료 코드 75로 실패). 잠금 디렉터리는 `tmpfiles.d`(`ops/backup/tmpfiles.d/monica-backup.conf`)로 부팅마다 만든다. 수동 백업도 같은 script를 쓰면 같은 잠금을 쓴다.
+- **주의(미통합)**: 배포 B 백업 script는 아직 이 공용 잠금을 쓰지 않는다. 잠금 통합(다음 배포 요청서에서 정함)이 끝나기 전에는 배포 백업을 03:00 KST 전후에 실행하지 않아 일일 백업과 시간이 겹치지 않게 한다.
+- 실패 알림: 현재 자동 알림은 없다. 운영자가 직접 `systemctl status monica-backup`, `journalctl -u monica-backup`, 최신 성공 마커 `<BACKUP_DIR>/s3-ok-<TS>.txt`를 확인한다. 성공 마커가 없으면 그날 외부 사본은 정상 완료로 보지 않는다.
+- 실패 시 재시도·삭제·정리를 자동으로 하지 않는다. 부분 파일과 일부 업로드된 객체는 남기고, 다시 실행하면 새 TS를 쓴다.
 
 외부 보관(D7):
 
 - 위치: AWS S3 일반 버킷, 서울 리전(`ap-northeast-2`). 공개 접근 차단, 기본 암호화는 SSE-S3. 관리 책임자는 사용자 본인(단독).
-- 보관 기간: 외부 S3 30일. 서버 내부 `<BACKUP_DIR>`는 위의 단기 보관 정책을 따른다.
-- 30일 만료 규칙은 새 백업 업로드와 외부 사본 생성이 정상인지 확인할 안전장치를 갖춘 뒤 적용한다.
+- 버킷: `monica-lab-prod-backups-apne2`, 객체 접두어 `monica-lab/prod/`. S3 **Versioning Enabled**.
+- 보관 기간(수명 주기 `ops/backup/aws/lifecycle.json`):
+  - 현재 버전: 생성 30일 뒤 만료(Versioning이 켜져 있어 데이터를 지우지 않고 삭제 마커를 만들어 이전 버전으로 바꾼다).
+  - 이전(비현재) 버전: 비현재 버전이 된 시점부터 30일 뒤 영구 삭제. 만료된 삭제 마커는 별도 규칙으로 정리한다.
+  - 일반적인 백업 객체는 약 60일 보관된다. 앞 30일은 현재 버전으로 일반 조회할 수 있고, 이후 30일은 버전을 지정해야 조회할 수 있다.
+  - 객체 덮어쓰기·삭제와 수명 주기의 비동기 처리에 따라 실제 보관 기간은 달라진다. 상황에 따라 약 30~60일 또는 그 이상이다.
+  - 기존 결정의 "외부 S3 30일"(§19)은 현재 버전으로 일반 조회할 수 있는 기간을 뜻한다.
+- 서버 내부 `<BACKUP_DIR>`는 위의 단기 보관 정책을 따른다. 서버 내부 정리(삭제) 기준은 아직 정하지 않았고 일일 script는 서버 백업을 지우지 않는다.
+- 만료 규칙(수명 주기)은 새 백업 업로드와 복원 검증이 정상인지 확인한 뒤 적용한다.
+  - 적용 상태: 2026-12-24 05:36:29 UTC(14:36:29 KST) 적용 완료(첫 자동 백업·DB 복원 리허설 확인 뒤). 기록은 `docs/DEPLOYMENTS.md` "배포 후 운영 기록".
 
 객체 키와 무결성:
 
-- 백업마다 날짜·시각을 넣은 고유한 객체 키를 쓴다(예: `<PREFIX>/<TS>/db-<TS>.sql`). 기존 객체 키를 다시 쓰지 않는다. 이것은 덮어쓰기를 줄이기 위한 원칙이며, 덮어쓰기를 기술적으로 완전히 막는 장치는 아니다(`s3:PutObject`는 같은 키로 쓰는 것도 허용한다).
-- 업로드하기 전에 로컬 파일의 크기와 SHA-256을 기록하고, 업로드한 뒤 객체의 크기와 체크섬이 로컬 값과 같은지 확인한다.
-- 객체 목록 조회(`s3:ListBucket`)만으로 크기와 체크섬을 모두 확인할 수 있다고 보지 않는다. 실제로 어떤 API로 체크섬을 확인할지와 그에 필요한 IAM 권한은 백업 도구를 정한 뒤 확인해 이 절에 적는다.
-- 크기나 체크섬 확인에 실패하면 그 백업을 정상 완료로 기록하지 않는다. 실패로 기록하고 원인을 확인한다.
-- 조건부 쓰기(덮어쓰기 거부)와 Versioning은 별도 미결정 사항이다. Versioning은 비용과 수명 주기 규칙을 함께 검토해야 한다.
+- 백업마다 날짜·시각을 넣은 고유한 객체 키를 쓴다(예: `<PREFIX>/<TS>/db-<TS>.sql`). 기존 객체 키를 다시 쓰지 않는다. 일일 script는 조건부 쓰기(`If-None-Match: *`)로 같은 키가 있으면 업로드를 거부받게 하고(412), 버킷 정책(`ops/backup/aws/bucket-policy.json`)이 이 접두어에서 헤더 없는 객체 생성을 거부한다. 버킷 정책은 TLS가 아닌 요청도 거부한다.
+- 업로드하기 전에 로컬 `SHA256SUMS`로 검증한다(`sha256sum --strict -c`). 파일마다 단일 PUT(`aws s3api put-object`)에 SHA-256 체크섬(`--checksum-sha256`)을 붙여 보내 S3가 받은 내용과 다르면 거부하게 하고, 응답의 `ChecksumSHA256`이 로컬 값과 같은지, `ServerSideEncryption`이 `AES256`인지 확인한다. 이 방식은 업로드 사용자에게 조회 권한이 필요 없다.
+- 멀티파트 업로드는 쓰지 않는다(파일당 5 GiB 미만만 허용, 넘으면 실패). 멀티파트는 전체 객체 SHA-256과 바로 대조할 수 없기 때문이다.
+- 크기나 체크섬 확인에 실패하면 그 백업을 정상 완료로 기록하지 않는다. 7개 파일이 모두 통과한 뒤에만 성공 마커를 쓴다. 412·409·체크섬 거부·403은 재시도하지 않고 실패로 기록하고 원인을 확인한다.
+- 실제 AWS 계정과 서버에서의 동작(버킷 정책의 조건부 쓰기 강제, 수명 주기 규칙)은 설치 단계에서 검증한다(`ops/backup/README.md` 설치 순서).
 
 인증 방식: 전용 IAM 사용자와 최소 권한 Access Key를 쓴다. 일반 S3에서 쓸 수 있는 역할 기반 접근 경로를 공식 문서로 확인하지 못해 채택했다(Lightsail에서 역할 기반 접근이 불가능하다고 단정한 것은 아니다). 사용자, 정책, Access Key를 용도별로 나눈다.
 
 - 업로드 전용 IAM 사용자
-  - `s3:PutObject` — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`
-  - `s3:ListBucket` — 리소스 `arn:aws:s3:::<BUCKET>`, 조건 `StringLike` `"s3:prefix": "<PREFIX>/*"`
-  - 자격 증명은 서버에 둔다. `.env`, `<REPO_PATH>`, `<BACKUP_DIR>` 밖의 전용 파일에 두고, 백업을 실행하는 계정만 읽을 수 있게 한다(600). D7 백업에서 제외한다. 복구용 사본은 Bitwarden Password Manager에 둔다.
+  - `s3:PutObject`만 — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`(정책 `ops/backup/aws/iam-policy-uploader.json`). 조건부 쓰기와 체크섬 업로드는 이 권한으로 된다. 목록 조회 권한은 두지 않는다.
+  - 자격 증명은 서버에 둔다(Access Key는 90일마다 교체). `.env`, `<REPO_PATH>`, `<BACKUP_DIR>` 밖의 전용 파일에 두고, 백업을 실행하는 계정만 읽을 수 있게 한다(600). D7 백업에서 제외한다. 복구용 사본은 Bitwarden Password Manager에 둔다.
 - 복원 전용 IAM 사용자
-  - `s3:GetObject` — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`
-  - `s3:ListBucket` — 같은 리소스, 조건 `StringLike` `"s3:prefix": "<PREFIX>/*"`
+  - `s3:GetObject`, `s3:GetObjectVersion` — 리소스 `arn:aws:s3:::<BUCKET>/<PREFIX>/*`(이전 버전 복원 포함)
+  - `s3:ListBucket`, `s3:ListBucketVersions` — 리소스 `arn:aws:s3:::<BUCKET>`, 조건 `StringLike` `"s3:prefix": ["<PREFIX>/", "<PREFIX>/*"]`(정책 `ops/backup/aws/iam-policy-restorer.json`)
   - 자격 증명은 Bitwarden Password Manager에만 둔다. 복원할 때 필요한 환경에서만 쓰고, 서버에 상주시키지 않는다.
 - 공통
   - `s3:prefix` 조건에 와일드카드(`*`)를 쓰면 `StringLike`를 쓴다. `StringEquals`는 와일드카드 없이 정확히 같은 값만 허용할 때 쓴다.
   - 두 사용자 모두 `s3:DeleteObject`를 갖지 않는다. 삭제는 수명 주기 규칙에만 맡긴다.
-  - 멀티파트 업로드 권한과 체크섬 확인 권한은 백업 도구를 정한 뒤 확인할 대상이다.
+  - 멀티파트 업로드를 쓰지 않으므로 멀티파트 관련 추가 권한(`s3:AbortMultipartUpload` 등)은 두지 않는다.
 
 ---
 
@@ -687,7 +703,7 @@ Engineering 완료(Phase 15 개발 Task)와 실제 공개 launch 준비는 별�
 | 운영 서버/hosting 정보, SSH 접근 관리자 | 발주처/운영 | §2. **확정**: 운영 서버 AWS Lightsail, 서울 리전(`ap-northeast-2`). SSH 접근 관리자: 사용자 본인(단독) |
 | 브랜드 asset(로고 원본) → favicon, `og:image` | 발주처 | **완료**: 발주처 공식 로고 제공, P15-T7B 파생 asset 적용(`v1.0.0` 이후 release에 포함) |
 | 운영 `.env` 값 생성·보관 책임자 | 운영 | §4. **확정**: 사용자 본인(단독). 보관은 Bitwarden Password Manager(§11) |
-| 백업 외부 보관 위치 / 백업 책임자 / 보관 기간 | 발주처/운영 | §12 D7 필수 계약. **확정**: AWS S3 서울 리전(`ap-northeast-2`), SSE-S3, 공개 접근 차단, 최소 권한(업로드·복원 전용 IAM 사용자 분리), 외부 보관 30일(§12). 외부 백업 관리 책임자: 사용자 본인(단독) |
+| 백업 외부 보관 위치 / 백업 책임자 / 보관 기간 | 발주처/운영 | §12 D7 필수 계약. **확정**: AWS S3 서울 리전(`ap-northeast-2`), SSE-S3, 공개 접근 차단, 최소 권한(업로드·복원 전용 IAM 사용자 분리), 외부 보관 30일(현재 버전 일반 조회 기간. Versioning으로 이전 버전 30일이 더해진다, §12). 외부 백업 관리 책임자: 사용자 본인(단독) |
 | 관리자 비밀번호 분실 recovery 공식화/검증 | 발주처/운영 | §5 - 현재 공식 자동 복구 기능 없음, 비상 복구 후보만 기록(공식 절차 아님) |
 | Let's Encrypt 실제 발급, deploy-hook 등록, `renew --dry-run` | 운영 | §7, §8 |
 | release PR(develop → main) / `v1.0.0` tag | 개발 | GIT_WORKFLOW §6-1 |
