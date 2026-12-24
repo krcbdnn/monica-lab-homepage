@@ -2236,6 +2236,7 @@ Release QA는 GIT_WORKFLOW.md §6-1 1단계("Phase 15 완료 → 전체 QA(JUnit
 | §12·§13-2 절차와 차이 | 서버 백업: `docker compose exec` 대신 `sudo docker exec`(compose의 `.env` 읽기 회피), `MYSQL_PWD` 전달, sandbox 지시문을 허용하는 헤더 검사, schema·flyway·counts 기록 추가. 복원 리허설: 이름 접두어 `monica-u2-`, 비밀번호 전달 `--env-file`/`MYSQL_PWD`, `--network none`·label, 초기화 완료 로그 확인 추가, 행 수는 운영 DB 재조회가 아니라 백업 직후 counts 기준값과 비교, 업로드 `diff -rq` 미수행. runbook(OPERATIONS) 반영 여부는 별도 결정 |
 | 정리 완료 여부 | **미정리** - 리허설 container·volume·비밀번호 파일 보존 중. 삭제·prune 미수행(정리는 별도 승인) |
 | 한계 | 업로드 파일 복원 미검증(아카이브에 파일 0개), 애플리케이션 기동·화면 검증 없음, 운영과 다른 이미지 빌드 사용, D7·S3 외부 보관 미충족 |
+| 정리 상태 갱신(2026-12-23) | 위 "정리 완료 여부"(미정리)는 작성 당시 상태다. 2026-12-23 사용자 승인으로 **정리함**: 리허설 container `monica-u2-restore-verify-20261217T150427Z`(삭제 직전 ID 일치 확인 후 `docker rm -f`), 전용 volume `monica-u2-restore-verify-20261217T150427Z-data`(연결 container 0 확인 후 `docker volume rm`), root 비밀번호 파일(운영자 PC 사용자 전용 ACL 디렉토리의 `restore.env`, 크기·SHA-256 확인 후 삭제)과 그 빈 상위 디렉토리. prune·이미지 삭제는 쓰지 않았다. **남아 있음(정리 안 함)**: 운영자 PC의 로컬 백업 사본 디렉토리(`20261217T150427Z`, 배포 백업 `20261222T122233Z` - 2026-12-24 존재 확인), 서버 `<BACKUP_DIR>`의 이 세트와 실패 시도 `20261217T144114Z` 부분 파일(2026-12-23 서버 읽기 전용 목록 조회에서 존재 확인, 이후 재확인 안 함. 서버 정리 기준 미정 - OPERATIONS §12) |
 
 ### Phase 15 범위 밖(deferred, 운영 가능하나 후속 개선)
 
