@@ -976,10 +976,8 @@ test.describe('P13-T12: 메인 섹션 제목 링크 + Program 목록 썸네일',
     await expect(page).toHaveURL(/\/boards\?boardType=REVIEW$/);
   });
 
-  test('footer에도 "강의 후기" 링크가 /boards?boardType=REVIEW로 존재한다', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.site-footer__nav a[href="/boards?boardType=REVIEW"]')).toBeVisible();
-  });
+  // P15-T10: Footer 바로가기 링크를 제거했으므로 footer "강의 후기" 링크 존재 검사는 삭제했다
+  // (Footer에 링크가 없다는 검사는 아래 P15-T10 describe가 담당).
 
   test('"강의 후기" 섹션은 "최신 프로그램" 섹션 바로 다음, "공지사항" 섹션 이전에 위치한다', async ({ page }) => {
     await page.goto('/');
@@ -1113,7 +1111,8 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
   // P13-T30C: "연구소 소개"는 GROUP 이름이자 그 하위 페이지 이름으로 동시에 쓰이고, 동일한 링크가
   // 개별 GROUP dropdown과 전체메뉴(mega menu) 양쪽에 존재하므로 텍스트/href만으로는 모호하다.
   // GROUP dropdown 안쪽으로 명시적으로 스코프해서 검증한다.
-  test('헤더/푸터의 "연구소 소개" 링크가 /pages/INTRODUCTION으로 이동한다', async ({ page }) => {
+  // P15-T10: Footer의 "연구소 소개" 링크를 제거했으므로 Header 쪽만 검증한다.
+  test('헤더의 "연구소 소개" 링크가 /pages/INTRODUCTION으로 이동한다', async ({ page }) => {
     await page.goto('/');
 
     const aboutGroupItem = page.locator('#quick-menu > li.has-submenu:not([data-menu-id="all"])', {
@@ -1122,19 +1121,12 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
     await aboutGroupItem.locator('.site-nav__trigger').click();
     const aboutPageLink = aboutGroupItem.locator('.site-nav__submenu a[href="/pages/INTRODUCTION"]');
     await expect(aboutPageLink).toHaveText('연구소 소개');
-    await expect(page.locator('.site-footer__nav a[href="/pages/INTRODUCTION"]')).toHaveText('연구소 소개');
 
     await aboutPageLink.click();
     await expect(page).toHaveURL(/\/pages\/INTRODUCTION$/);
   });
 
-  test('footer에 www.monicaenglish.com 텍스트/링크가 존재한다', async ({ page }) => {
-    await page.goto('/');
-    const domainLink = page.locator('.site-footer__site a');
-    await expect(domainLink).toHaveText('www.monicaenglish.com');
-    await expect(domainLink).toHaveAttribute('href', 'https://www.monicaenglish.com');
-    await expect(domainLink).not.toHaveAttribute('target', /.+/);
-  });
+  // P15-T10: footer 도메인 self-link(www.monicaenglish.com)는 제거했다. 부재 검사는 P15-T10 describe가 담당.
 
   test('홈 화면에 #greeting, #program-shortcut 영역이 더 이상 존재하지 않는다', async ({ page }) => {
     await page.goto('/');
@@ -1148,7 +1140,7 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
   });
 
   for (const viewport of VIEWPORTS) {
-    test(`${viewport.name}에서 footer 도메인 링크를 포함해도 overflow가 없다`, async ({ page }) => {
+    test(`${viewport.name}에서 footer를 포함한 홈 화면에 overflow가 없다`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto('/');
       const overflowX = await page.evaluate(
@@ -1159,8 +1151,8 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
 });
 
 // P13-T34: 발주처가 웹페이지 하단에 필수로 요청한 연구소/사업자 정보(주소/전화/사업자등록번호)를
-// 모든 공개 페이지 공통 Footer(home/layout/footer.html)에 반영한다. Footer navigation(4개 링크)/
-// domain self-link/브랜드명은 이 Task의 대상이 아니므로 기존 상태 그대로임을 재확인만 한다.
+// 모든 공개 페이지 공통 Footer(home/layout/footer.html)에 반영한다. P15-T10에서 Footer navigation
+// (4개 링크)과 domain self-link를 제거했으므로 그 재확인 테스트 2개는 삭제했다(부재 검사는 P15-T10 describe).
 test.describe('P13-T34: Footer 사업자 정보', () => {
   test('/ 의 footer에 확정 사업자 정보(주소/전화/사업자등록번호)가 정확히 표시된다', async ({ page }) => {
     await page.goto('/');
@@ -1194,29 +1186,6 @@ test.describe('P13-T34: Footer 사업자 정보', () => {
     await expect(page.locator('.site-footer__reg-no')).toHaveText('사업자등록번호: 220-10-28936');
   });
 
-  // P14-T2B: P14-T2A가 Header top-level IA를 "연구소 소개/수강 신청/소식·자료/강의 후기"로 바꾼 뒤에도
-  // Footer가 이전 IA(프로그램/게시판)로 남아 있던 불일치를 동기화했다. 이 테스트는 P13-T34 당시
-  // "이 Task에서는 Footer를 안 건드렸다"는 무변경 확인용이었으므로, 이번 IA Sync에서는 새 확정값으로
-  // 정당하게 갱신한다(4-link flat 구조/순서 자체는 계속 검증).
-  test('Footer navigation 4개 링크가 최신 Header IA와 동일한 label/href/순서로 표시된다', async ({ page }) => {
-    await page.goto('/');
-    const navLinks = page.locator('.site-footer__nav a');
-    await expect(navLinks).toHaveCount(4);
-    expect(await navLinks.allTextContents()).toEqual(['연구소 소개', '수강 신청', '소식·자료', '강의 후기']);
-    expect(await navLinks.evaluateAll((links) => links.map((a) => a.getAttribute('href')))).toEqual([
-      '/pages/INTRODUCTION', '/programs?programType=COURSE', '/boards?boardType=NOTICE', '/boards?boardType=REVIEW',
-    ]);
-  });
-
-  // 기존 domain self-link(P13-T17)가 사업자 정보 추가로 영향받지 않았는지 재확인한다.
-  test('기존 www.monicaenglish.com self-link 구조가 무변경이다', async ({ page }) => {
-    await page.goto('/');
-    const domainLink = page.locator('.site-footer__site a');
-    await expect(domainLink).toHaveText('www.monicaenglish.com');
-    await expect(domainLink).toHaveAttribute('href', 'https://www.monicaenglish.com');
-    await expect(domainLink).not.toHaveAttribute('target', /.+/);
-  });
-
   for (const viewport of VIEWPORTS) {
     test(`${viewport.name}에서 사업자 정보를 포함한 footer가 horizontal overflow 없이 표시된다`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -1229,6 +1198,117 @@ test.describe('P13-T34: Footer 사업자 정보', () => {
       const overflowX = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflowX).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+// P15-T10: Footer 간소화. 바로가기 링크 4개와 도메인 self-link를 제거하고, 연구소명/주소/전화/
+// 사업자등록번호/copyright만 모든 폭에서 가운데 정렬로 표시한다.
+test.describe('P15-T10: Footer 간소화', () => {
+  const FOOTER_ITEMS = [
+    ['.site-footer__brand', '모니카영어교육연구소'],
+    ['.site-footer__address', '주소: 성남시 분당구 황새울로 200번길 28, 1104-07호'],
+    ['.site-footer__phone', '전화: 070-4655-7905'],
+    ['.site-footer__reg-no', '사업자등록번호: 220-10-28936'],
+    ['.site-footer__copyright', '© 2026 모니카영어교육연구소. All rights reserved.'],
+  ];
+
+  for (const path of ['/', '/boards']) {
+    test(`${path} 의 footer에는 바로가기·도메인 링크가 없고 전화 링크 1개만 남는다`, async ({ page }) => {
+      await page.goto(path);
+      const footer = page.locator('#site-footer');
+      await expect(footer.locator('nav')).toHaveCount(0);
+      await expect(footer.locator('.site-footer__nav, .site-footer__site')).toHaveCount(0);
+      await expect(footer.locator('a[href*="monicaenglish.com"]')).toHaveCount(0);
+      for (const label of ['연구소 소개', '수강 신청', '소식·자료', '강의 후기']) {
+        await expect(footer.getByText(label, { exact: true })).toHaveCount(0);
+      }
+      const links = footer.locator('a');
+      await expect(links).toHaveCount(1);
+      await expect(links.first()).toHaveAttribute('href', 'tel:070-4655-7905');
+    });
+  }
+
+  test('footer 항목이 연구소명 → 주소 → 전화 → 사업자등록번호 → copyright 순서와 확정 문구로 표시된다', async ({ page }) => {
+    await page.goto('/');
+    let prevBottom = -Infinity;
+    const gaps = [];
+    for (const [selector, text] of FOOTER_ITEMS) {
+      const item = page.locator(selector);
+      await expect(item).toHaveText(text);
+      const box = await item.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(prevBottom - 0.5);
+      if (prevBottom !== -Infinity) gaps.push(box.y - prevBottom);
+      prevBottom = box.y + box.height;
+    }
+    // 주소 → 전화 → 사업자등록번호 사이 간격이 같아야 한다(<address> 기본 margin 잔존 방지).
+    // gaps = [brand→주소, 주소→전화, 전화→사업자등록번호, 사업자등록번호→copyright]
+    expect(Math.abs(gaps[1] - gaps[2])).toBeLessThanOrEqual(1);
+  });
+
+  for (const viewport of VIEWPORTS) {
+    test(`${viewport.name}에서 footer 항목이 가운데 정렬되고 copyright가 구분선 아래 작은 글씨로 표시된다`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto('/');
+      const m = await page.evaluate((selectors) => {
+        const inner = document.querySelector('.site-footer__inner');
+        const ir = inner.getBoundingClientRect();
+        // 각 항목의 실제 글자 영역(Range)을 줄 단위로 묶어(전화처럼 text + <a>로 나뉜 조각도 한 줄로 합침)
+        // 줄마다 중심을 inner 중심과 비교한다(좁은 폭에서 줄바꿈된 주소도 줄마다 확인).
+        const lineCenters = (el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = new Map();
+          for (const r of range.getClientRects()) {
+            if (r.width <= 0) continue;
+            const key = Math.round(r.top + r.height / 2);
+            const k = [...lines.keys()].find((t) => Math.abs(t - key) <= 3) ?? key;
+            const cur = lines.get(k) || { left: Infinity, right: -Infinity };
+            lines.set(k, { left: Math.min(cur.left, r.left), right: Math.max(cur.right, r.right) });
+          }
+          return [...lines.values()].map((l) => (l.left + l.right) / 2);
+        };
+        const rows = [...new Set(selectors)].map((s) => {
+          const el = document.querySelector(s);
+          return { s, align: getComputedStyle(el).textAlign, fontSize: parseFloat(getComputedStyle(el).fontSize), centers: lineCenters(el) };
+        });
+        const copyright = document.querySelector('.site-footer__copyright');
+        const cs = getComputedStyle(copyright);
+        const regNo = document.querySelector('.site-footer__reg-no').getBoundingClientRect();
+        return {
+          innerCenter: ir.left + ir.width / 2,
+          innerWidth: ir.width,
+          display: getComputedStyle(inner).display,
+          rows,
+          copyright: {
+            top: copyright.getBoundingClientRect().top,
+            width: copyright.getBoundingClientRect().width,
+            borderTop: cs.borderTopStyle + ' ' + cs.borderTopWidth,
+          },
+          regNoBottom: regNo.bottom,
+          hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      }, FOOTER_ITEMS.map(([s]) => s));
+
+      expect(m.display).toBe('flex');
+      for (const row of m.rows) {
+        expect(row.align, row.s).toBe('center');
+        expect(row.centers.length, row.s).toBeGreaterThan(0);
+        for (const c of row.centers) {
+          // 글자 폭 반올림 오차만 허용(2px).
+          expect(Math.abs(c - m.innerCenter), row.s).toBeLessThanOrEqual(2);
+        }
+      }
+      const size = Object.fromEntries(m.rows.map((r) => [r.s, r.fontSize]));
+      expect(size['.site-footer__brand']).toBeGreaterThan(size['.site-footer__address']);
+      expect(size['.site-footer__address']).toBe(size['.site-footer__reg-no']);
+      expect(size['.site-footer__copyright']).toBeLessThan(size['.site-footer__address']);
+
+      expect(m.copyright.borderTop).toBe('solid 1px');
+      expect(m.copyright.top).toBeGreaterThan(m.regNoBottom);
+      // 구분선은 inner 전체 폭에 걸린다.
+      expect(Math.abs(m.copyright.width - m.innerWidth)).toBeLessThanOrEqual(1);
+      expect(m.hscroll).toBeLessThanOrEqual(0);
     });
   }
 });
