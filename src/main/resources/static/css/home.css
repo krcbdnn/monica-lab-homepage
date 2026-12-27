@@ -572,10 +572,10 @@ html {
     top: 5px;
 }
 
-/* P14-T2: Footer 위계 정리(CSS만, DOM/class 무변경). 기존에는 모든 행이 16px/1.7/같은 색이었고 브랜드·
-   reg-no·site·copyright의 <p>에 Bootstrap 기본 margin-bottom(1rem)이 남아 flex gap과 합쳐져 행 간격이
-   24/8/0/24/24/24로 불규칙했다. footer 안의 <p> margin을 0으로 고정하고 간격은 gap/명시적 margin으로만
-   제어한다. 정보(브랜드/링크/주소/전화/사업자등록번호/도메인/copyright)는 추가·삭제·변경하지 않는다. */
+/* P14-T2: Footer 위계 정리. footer 안의 <p> margin을 0으로 고정하고 간격은 gap/명시적 margin으로만
+   제어한다(Bootstrap 기본 margin-bottom이 flex gap과 합쳐져 행 간격이 불규칙했던 문제).
+   P15-T10: Footer를 연구소명 + 사업자 정보 + copyright만 남기고(바로가기 링크·도메인 링크 제거)
+   데스크톱/모바일 모두 같은 가운데 정렬 1열로 바꾼다. 배경·테두리·색은 그대로 둔다. */
 #site-footer {
     margin-top: var(--space-4);
     padding: 2rem 1rem;
@@ -587,12 +587,12 @@ html {
 .site-footer__inner {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 0.25rem;
-    text-align: left;
+    text-align: center;
     line-height: 1.6;
-    /* header inner와 같은 좌우 정렬선: header inner는 max --container-max에 padding 1rem이므로
-       콘텐츠 폭은 --container-max - 2rem. */
+    /* header inner와 같은 폭: header inner는 max --container-max에 padding 1rem이므로
+       콘텐츠 폭은 --container-max - 2rem. copyright 구분선이 이 폭 전체에 걸린다. */
     max-width: calc(var(--container-max) - 2rem);
     margin-inline: auto;
 }
@@ -601,40 +601,24 @@ html {
     margin: 0;
 }
 
+/* 연구소명은 사업자 정보(--fs-meta)보다 한 단계 크고 굵게, 본문색으로 둔다. */
 .site-footer__brand {
-    font-size: 1rem;
+    font-size: 1.0625rem;
     font-weight: 700;
     color: var(--color-text);
 }
 
-.site-footer__nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.25rem 1.5rem;
-    margin: 0.25rem 0 var(--space-2);
-    font-size: 0.9375rem;
-    color: var(--color-text);
-}
-
-.site-footer__nav a {
-    color: inherit;
-    text-decoration: none;
-}
-
-.site-footer__nav a:hover,
-.site-footer__nav a:focus-visible {
-    text-decoration: underline;
-}
-
-.site-footer__site a {
-    color: inherit;
-}
-
-/* P13-T34: 발주처 확정 사업자 정보(주소/전화/사업자등록번호) - font-style 리셋(<address> 기본 italic)만으로
-   기존 .site-footer__inner의 column/gap 레이아웃에 자연스럽게 편입된다. 전화/사업자등록번호는 하이픈 포함
-   짧은 값이라 줄 중간에서 끊기지 않도록 nowrap한다(주소는 공백 기준 자연 줄바꿈을 허용해야 하므로
-   nowrap하지 않는다). P14-T2: 사업자 정보는 meta 크기(--fs-meta)의 muted 색으로 위계를 낮춘다. */
+/* P13-T34: 발주처 확정 사업자 정보(주소/전화/사업자등록번호) - font-style 리셋(<address> 기본 italic).
+   전화/사업자등록번호는 하이픈 포함 짧은 값이라 줄 중간에서 끊기지 않도록 nowrap한다. 주소는 좁은 폭에서
+   줄바꿈을 허용하되 한글 어절 중간에서 끊기지 않게 keep-all을 쓴다. P14-T2: meta 크기의 muted 색.
+   P15-T10: <address>의 Bootstrap 기본 margin-bottom(1rem)을 없애고, 안쪽 주소/전화도 inner와 같은
+   column/gap으로 쌓아 모든 행 간격(0.25rem)을 같게 맞춘다. */
 .site-footer__business {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25rem;
+    margin: 0;
     font-style: normal;
 }
 
@@ -643,9 +627,12 @@ html {
 }
 
 .site-footer__business,
-.site-footer__reg-no,
-.site-footer__site {
+.site-footer__reg-no {
     font-size: var(--fs-meta);
+}
+
+.site-footer__address {
+    word-break: keep-all;
 }
 
 .site-footer__phone,
@@ -661,51 +648,6 @@ html {
     padding-top: var(--space-2);
     border-top: 1px solid var(--color-border);
     font-size: 0.8125rem;
-}
-
-/* P14-T2(F2): desktop(900px 이상, 기존 nav 경계 재사용)에서는 2단 - 좌측 brand/nav, 우측 사업자 정보,
-   하단 copyright. footer.html은 바꾸지 않고 기존 자식(class)에 grid-area만 부여한다. */
-@media (min-width: 900px) {
-    .site-footer__inner {
-        display: grid;
-        /* 우측 사업자 정보는 내용 폭(auto)만 차지해 inner 오른쪽 끝(header/본문과 같은 정렬선)에 붙고,
-           남는 폭은 좌측 brand/nav 열(1fr)이 갖는다. 기존 1fr 1fr은 우측 열이 화면 중앙에서 시작했다. */
-        grid-template-columns: minmax(0, 1fr) auto;
-        grid-template-areas:
-            "brand business"
-            "nav business"
-            ". reg"
-            ". site"
-            "copyright copyright";
-        column-gap: var(--space-4);
-        row-gap: 0.25rem;
-        align-items: start;
-    }
-
-    .site-footer__brand {
-        grid-area: brand;
-    }
-
-    .site-footer__nav {
-        grid-area: nav;
-        margin: 0;
-    }
-
-    .site-footer__business {
-        grid-area: business;
-    }
-
-    .site-footer__reg-no {
-        grid-area: reg;
-    }
-
-    .site-footer__site {
-        grid-area: site;
-    }
-
-    .site-footer__inner .site-footer__copyright {
-        grid-area: copyright;
-    }
 }
 
 /* 모바일/좁은 태블릿: 햄버거 토글 노출, 내비게이션은 토글 전까지 접힘.
@@ -1305,7 +1247,8 @@ html {
 }
 
 /* P13-T3: 메인 Notice/Gallery.
-   #latest-programs(.program-cards 등 P13-T2 선택자)는 건드리지 않고, 같은 --color-*/--space-*/--radius 토큰만 재사용한다. */
+   #latest-programs(.program-cards 등 P13-T2 선택자)는 건드리지 않고, 같은 --color-*, --space-*, --radius 토큰만 재사용한다.
+   (주석 안에 "*" 바로 뒤 "/"를 쓰면 주석이 그 자리에서 닫혀 다음 규칙(.notice-list)이 무효가 되므로 쓰지 않는다.) */
 
 /* Notice: 카드보다 읽기 쉬운 리스트. 긴 제목은 잘라내지 않고 최대 2줄까지 자연스럽게 표시한다(JS 절단 없음). */
 .notice-list {
@@ -1359,45 +1302,11 @@ html {
     font-size: var(--fs-meta);
 }
 
-/* P14-T3D(correction): Notice는 card화하지 않는다 - 위 .notice-list*(DOM/class)는 완전히 무변경.
-   최초 구현(2행 "eyebrow list"/"title list" + list가 두 행 span)은 CSS Grid의 암시적 auto 행
-   크기 분배 때문에 eyebrow 행이 list 높이만큼 부풀어 NEWS와 공지사항 사이가 눈에 띄게 벌어지는
-   실제 렌더링 결함이 있었다(index.html 주석 참고). eyebrow+h2를 `.notice-section__heading`
-   wrapper 하나로 묶어 "list와 행을 공유하지 않는 단일 grid item"으로 만들면, heading 블록은
-   list 높이와 완전히 무관하게 자기 콘텐츠 높이(eyebrow + 작은 gap + h2)로만 결정된다 - 1행
-   2열("heading list")에 align-items:start로 배치해 NEWS/공지사항이 list 첫 줄과 같은 높이에서
-   시작하되 서로는 붙어 하나의 title group으로 읽힌다. 전역 `.container`/`.section-title`/
-   `.section-eyebrow`는 건드리지 않고 이 section 스코프 안에서만 필요한 값을 얹는다. mobile은
-   이 media query 밖이라 기존과 동일하게 자연스러운 세로 흐름(heading block → list)을 그대로
-   유지한다(새 CSS 없이 DOM 순서만으로 성립). */
-@media (min-width: 768px) {
-    #latest-notices .container {
-        display: grid;
-        grid-template-columns: 200px 1fr;
-        grid-template-areas: "heading list";
-        column-gap: var(--space-4);
-        align-items: start;
-    }
-
-    #latest-notices .notice-section__heading {
-        grid-area: heading;
-    }
-
-    #latest-notices .notice-list,
-    #latest-notices .empty-state {
-        grid-area: list;
-    }
-}
-
-/* P14-T3D(correction): heading block 내부에서 NEWS(eyebrow)와 공지사항(h2)이 "하나의 title
-   group"으로 읽히려면 둘 사이 간격이 작아야 한다. `.section-eyebrow`의 기존 margin-bottom
-   (--space-1=8px)은 이미 작은 값이라 그대로 둔다. `.section-title`의 전역 기본 margin-bottom
-   (--space-3=24px, 다른 section에서는 카드/목록과의 간격으로 필요)은 Notice heading 안에서는
-   뒤에 오는 형제가 없어 불필요한 빈 공간만 만들므로, 전역 `.section-title`은 그대로 두고
-   이 section으로만 스코프해 0으로 되돌린다. */
-#latest-notices .notice-section__heading .section-title {
-    margin-bottom: 0;
-}
+/* 공지사항 배치 통일(2026-12-27): 최신 프로그램/강의 후기/갤러리와 같이 모든 폭에서 제목(NEWS + 공지사항)
+   아래에 목록이 오는 세로 흐름으로 둔다. P14-T3D(correction)의 768px 이상 2열 grid("heading list")와 heading
+   안 `.section-title` margin-bottom:0 override는 제거했다 - 이제 전역 `.section-title` 간격(--space-3)이
+   다른 section과 똑같이 제목과 목록 사이에 적용된다. `.notice-section__heading` wrapper와 `.notice-list*`
+   (DOM/class/색/글꼴)는 그대로다. */
 
 /* Gallery: thumbnail 중심 grid. 캐러셀/슬라이더/JS 없음.
    .gallery-grid/.gallery-card*는 home/board/list.html(공개 게시판 GALLERY/REVIEW 목록,
@@ -2200,8 +2109,8 @@ html {
     max-width: var(--reading-max);
 }
 
-/* 연구소 소개/연혁/오시는 길(home/page/detail.html 공통)은 가운데 800px 칼럼이 아니라 header·footer와 같은
-   .container 좌측 정렬선에서 시작한다. 읽기 폭(768px = --reading-max - gutter 2rem)은 자식에만 걸어
+/* 연구소 소개/연혁/오시는 길(home/page/detail.html 공통)은 가운데 800px 칼럼이 아니라 header와 같은
+   .container 좌측 정렬선에서 시작한다(P15-T10 이후 footer는 가운데 정렬이라 기준선에서 제외). 읽기 폭(768px = --reading-max - gutter 2rem)은 자식에만 걸어
    한 줄 길이와 CKEditor resize(%) 기준 폭은 이전과 같다. 제목·본문·빈 안내가 같은 좌측 기준선을 쓴다. */
 #page-detail-content > * {
     max-width: calc(var(--reading-max) - 2rem);

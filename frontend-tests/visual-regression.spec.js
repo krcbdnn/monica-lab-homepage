@@ -687,14 +687,27 @@ test.describe('P14-T3D: 메인 섹션 매크로 구성 계약', () => {
     expect(bg).toBe('rgb(31, 58, 95)');
   });
 
-  test('데스크톱(1440px)에서 "공지사항"은 좌측 identity/우측 list의 2열 구성이다', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    const titleBox = await page.locator('#latest-notices .section-title').boundingBox();
-    const listBox = await page.locator('#latest-notices .notice-list, #latest-notices .empty-state').first().boundingBox();
-    // 2열이라면 list가 title과 같은 높이 대역에서 title 오른쪽에 위치해야 한다(세로로 쌓이지 않음).
-    expect(listBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-  });
+  // 공지사항 배치 통일(2026-12-27): 요구사항 변경으로 데스크톱 2열(좌측 identity/우측 list) 계약을
+  // "다른 section과 같은 세로 배치"로 바꿨다. 1440/1024/768px 모두에서 list는 제목 아래·같은 좌측선에서
+  // 시작하고, 제목 → list 간격은 "갤러리" section의 제목 → 콘텐츠 간격과 같아야 한다(둘 다 전역 .section-title 간격).
+  for (const width of [1440, 1024, 768]) {
+    test(`${width}px에서 "공지사항"은 다른 section처럼 제목 아래에 list가 같은 좌측선으로 쌓인다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const titleBox = await page.locator('#latest-notices .section-title').boundingBox();
+      const listBox = await page.locator('#latest-notices .notice-list, #latest-notices .empty-state').first().boundingBox();
+      expect(listBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      expect(Math.abs(listBox.x - titleBox.x)).toBeLessThanOrEqual(1);
+
+      const galleryTitle = page.locator('#latest-gallery .section-title');
+      test.skip(await galleryTitle.count() === 0, '갤러리 section이 꺼져 있어 간격 비교 불가');
+      const gTitleBox = await galleryTitle.boundingBox();
+      const gContentBox = await page.locator('#latest-gallery .gallery-mosaic, #latest-gallery .empty-state').first().boundingBox();
+      const noticeGap = listBox.y - (titleBox.y + titleBox.height);
+      const galleryGap = gContentBox.y - (gTitleBox.y + gTitleBox.height);
+      expect(Math.abs(noticeGap - galleryGap)).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('모바일(375px)에서 "공지사항"은 identity가 list 위에 세로로 쌓인다', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 900 });
@@ -703,6 +716,55 @@ test.describe('P14-T3D: 메인 섹션 매크로 구성 계약', () => {
     const listBox = await page.locator('#latest-notices .notice-list, #latest-notices .empty-state').first().boundingBox();
     expect(listBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
   });
+});
+
+// 공지사항 목록 CSS 주석 오류 수정(2026-12-27): home.css의 P13-T3 주석 안 "--color-*/"의 "*/"가 주석을
+// 조기 종료해 바로 뒤 `.notice-list` 규칙 전체가 무효였다(기본 bullet + 들여쓰기 노출). 공지가 있을 때
+// `.notice-list` 규칙이 실제로 적용되는지(bullet 없음, ul padding/margin 0, 상단 구분선, 항목이 목록 좌측선에서 시작) 본다.
+test.describe('공지사항 목록 .notice-list 스타일 적용', () => {
+  test.skip(!ADMIN_LOGIN_ID || !ADMIN_PASSWORD, 'ADMIN_LOGIN_ID/ADMIN_PASSWORD 환경변수가 설정되지 않아 건너뜀');
+
+  test.beforeEach(async ({ context, baseURL, tracker }) => {
+    await loginAsAdmin(context, baseURL);
+    const xsrfToken = await getXsrfToken(context);
+    const res = await context.request.post(`${baseURL}/api/admin/boards`, {
+      headers: { 'X-XSRF-TOKEN': xsrfToken },
+      data: { boardType: 'NOTICE', title: `notice-list 스타일 확인 ${Date.now()}`, content: '<p>확인</p>', isPublic: true },
+    });
+    expect(res.ok()).toBeTruthy();
+    tracker.track('board', (await res.json()).data.id);
+  });
+
+  for (const width of [1440, 1024, 768, 375]) {
+    test(`${width}px에서 공지 목록에 기본 bullet·들여쓰기가 없고 .notice-list 규칙이 적용된다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const list = page.locator('#latest-notices .notice-list');
+      await expect(list).toBeVisible();
+      const m = await list.evaluate((ul) => {
+        const cs = getComputedStyle(ul);
+        const li = ul.querySelector('.notice-list__item');
+        const link = ul.querySelector('.notice-list__link');
+        return {
+          listStyleType: cs.listStyleType,
+          paddingLeft: cs.paddingLeft,
+          marginTop: cs.marginTop,
+          marginBottom: cs.marginBottom,
+          borderTop: cs.borderTopStyle + ' ' + cs.borderTopWidth,
+          itemListStyleType: getComputedStyle(li).listStyleType,
+          ulLeft: ul.getBoundingClientRect().left,
+          linkLeft: link.getBoundingClientRect().left,
+        };
+      });
+      expect(m.listStyleType).toBe('none');
+      expect(m.itemListStyleType).toBe('none');
+      expect(m.paddingLeft).toBe('0px');
+      expect(m.marginTop).toBe('0px');
+      expect(m.marginBottom).toBe('0px');
+      expect(m.borderTop).toBe('solid 1px');
+      expect(Math.abs(m.linkLeft - m.ulLeft)).toBeLessThanOrEqual(1);
+    });
+  }
 });
 
 // P14-T3D: Gallery "1 large + N small" 비대칭 mosaic 계약. :has() 없이 :first-child span +
@@ -976,10 +1038,8 @@ test.describe('P13-T12: 메인 섹션 제목 링크 + Program 목록 썸네일',
     await expect(page).toHaveURL(/\/boards\?boardType=REVIEW$/);
   });
 
-  test('footer에도 "강의 후기" 링크가 /boards?boardType=REVIEW로 존재한다', async ({ page }) => {
-    await page.goto('/');
-    await expect(page.locator('.site-footer__nav a[href="/boards?boardType=REVIEW"]')).toBeVisible();
-  });
+  // P15-T10: Footer 바로가기 링크를 제거했으므로 footer "강의 후기" 링크 존재 검사는 삭제했다
+  // (Footer에 링크가 없다는 검사는 아래 P15-T10 describe가 담당).
 
   test('"강의 후기" 섹션은 "최신 프로그램" 섹션 바로 다음, "공지사항" 섹션 이전에 위치한다', async ({ page }) => {
     await page.goto('/');
@@ -1113,7 +1173,8 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
   // P13-T30C: "연구소 소개"는 GROUP 이름이자 그 하위 페이지 이름으로 동시에 쓰이고, 동일한 링크가
   // 개별 GROUP dropdown과 전체메뉴(mega menu) 양쪽에 존재하므로 텍스트/href만으로는 모호하다.
   // GROUP dropdown 안쪽으로 명시적으로 스코프해서 검증한다.
-  test('헤더/푸터의 "연구소 소개" 링크가 /pages/INTRODUCTION으로 이동한다', async ({ page }) => {
+  // P15-T10: Footer의 "연구소 소개" 링크를 제거했으므로 Header 쪽만 검증한다.
+  test('헤더의 "연구소 소개" 링크가 /pages/INTRODUCTION으로 이동한다', async ({ page }) => {
     await page.goto('/');
 
     const aboutGroupItem = page.locator('#quick-menu > li.has-submenu:not([data-menu-id="all"])', {
@@ -1122,19 +1183,12 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
     await aboutGroupItem.locator('.site-nav__trigger').click();
     const aboutPageLink = aboutGroupItem.locator('.site-nav__submenu a[href="/pages/INTRODUCTION"]');
     await expect(aboutPageLink).toHaveText('연구소 소개');
-    await expect(page.locator('.site-footer__nav a[href="/pages/INTRODUCTION"]')).toHaveText('연구소 소개');
 
     await aboutPageLink.click();
     await expect(page).toHaveURL(/\/pages\/INTRODUCTION$/);
   });
 
-  test('footer에 www.monicaenglish.com 텍스트/링크가 존재한다', async ({ page }) => {
-    await page.goto('/');
-    const domainLink = page.locator('.site-footer__site a');
-    await expect(domainLink).toHaveText('www.monicaenglish.com');
-    await expect(domainLink).toHaveAttribute('href', 'https://www.monicaenglish.com');
-    await expect(domainLink).not.toHaveAttribute('target', /.+/);
-  });
+  // P15-T10: footer 도메인 self-link(www.monicaenglish.com)는 제거했다. 부재 검사는 P15-T10 describe가 담당.
 
   test('홈 화면에 #greeting, #program-shortcut 영역이 더 이상 존재하지 않는다', async ({ page }) => {
     await page.goto('/');
@@ -1148,7 +1202,7 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
   });
 
   for (const viewport of VIEWPORTS) {
-    test(`${viewport.name}에서 footer 도메인 링크를 포함해도 overflow가 없다`, async ({ page }) => {
+    test(`${viewport.name}에서 footer를 포함한 홈 화면에 overflow가 없다`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto('/');
       const overflowX = await page.evaluate(
@@ -1159,8 +1213,8 @@ test.describe('P13-T17: 공개 화면 명칭/네비게이션/홈 구성 정리',
 });
 
 // P13-T34: 발주처가 웹페이지 하단에 필수로 요청한 연구소/사업자 정보(주소/전화/사업자등록번호)를
-// 모든 공개 페이지 공통 Footer(home/layout/footer.html)에 반영한다. Footer navigation(4개 링크)/
-// domain self-link/브랜드명은 이 Task의 대상이 아니므로 기존 상태 그대로임을 재확인만 한다.
+// 모든 공개 페이지 공통 Footer(home/layout/footer.html)에 반영한다. P15-T10에서 Footer navigation
+// (4개 링크)과 domain self-link를 제거했으므로 그 재확인 테스트 2개는 삭제했다(부재 검사는 P15-T10 describe).
 test.describe('P13-T34: Footer 사업자 정보', () => {
   test('/ 의 footer에 확정 사업자 정보(주소/전화/사업자등록번호)가 정확히 표시된다', async ({ page }) => {
     await page.goto('/');
@@ -1194,29 +1248,6 @@ test.describe('P13-T34: Footer 사업자 정보', () => {
     await expect(page.locator('.site-footer__reg-no')).toHaveText('사업자등록번호: 220-10-28936');
   });
 
-  // P14-T2B: P14-T2A가 Header top-level IA를 "연구소 소개/수강 신청/소식·자료/강의 후기"로 바꾼 뒤에도
-  // Footer가 이전 IA(프로그램/게시판)로 남아 있던 불일치를 동기화했다. 이 테스트는 P13-T34 당시
-  // "이 Task에서는 Footer를 안 건드렸다"는 무변경 확인용이었으므로, 이번 IA Sync에서는 새 확정값으로
-  // 정당하게 갱신한다(4-link flat 구조/순서 자체는 계속 검증).
-  test('Footer navigation 4개 링크가 최신 Header IA와 동일한 label/href/순서로 표시된다', async ({ page }) => {
-    await page.goto('/');
-    const navLinks = page.locator('.site-footer__nav a');
-    await expect(navLinks).toHaveCount(4);
-    expect(await navLinks.allTextContents()).toEqual(['연구소 소개', '수강 신청', '소식·자료', '강의 후기']);
-    expect(await navLinks.evaluateAll((links) => links.map((a) => a.getAttribute('href')))).toEqual([
-      '/pages/INTRODUCTION', '/programs?programType=COURSE', '/boards?boardType=NOTICE', '/boards?boardType=REVIEW',
-    ]);
-  });
-
-  // 기존 domain self-link(P13-T17)가 사업자 정보 추가로 영향받지 않았는지 재확인한다.
-  test('기존 www.monicaenglish.com self-link 구조가 무변경이다', async ({ page }) => {
-    await page.goto('/');
-    const domainLink = page.locator('.site-footer__site a');
-    await expect(domainLink).toHaveText('www.monicaenglish.com');
-    await expect(domainLink).toHaveAttribute('href', 'https://www.monicaenglish.com');
-    await expect(domainLink).not.toHaveAttribute('target', /.+/);
-  });
-
   for (const viewport of VIEWPORTS) {
     test(`${viewport.name}에서 사업자 정보를 포함한 footer가 horizontal overflow 없이 표시된다`, async ({ page }) => {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
@@ -1229,6 +1260,117 @@ test.describe('P13-T34: Footer 사업자 정보', () => {
       const overflowX = await page.evaluate(
           () => document.documentElement.scrollWidth - document.documentElement.clientWidth);
       expect(overflowX).toBeLessThanOrEqual(0);
+    });
+  }
+});
+
+// P15-T10: Footer 간소화. 바로가기 링크 4개와 도메인 self-link를 제거하고, 연구소명/주소/전화/
+// 사업자등록번호/copyright만 모든 폭에서 가운데 정렬로 표시한다.
+test.describe('P15-T10: Footer 간소화', () => {
+  const FOOTER_ITEMS = [
+    ['.site-footer__brand', '모니카영어교육연구소'],
+    ['.site-footer__address', '주소: 성남시 분당구 황새울로 200번길 28, 1104-07호'],
+    ['.site-footer__phone', '전화: 070-4655-7905'],
+    ['.site-footer__reg-no', '사업자등록번호: 220-10-28936'],
+    ['.site-footer__copyright', '© 2026 모니카영어교육연구소. All rights reserved.'],
+  ];
+
+  for (const path of ['/', '/boards']) {
+    test(`${path} 의 footer에는 바로가기·도메인 링크가 없고 전화 링크 1개만 남는다`, async ({ page }) => {
+      await page.goto(path);
+      const footer = page.locator('#site-footer');
+      await expect(footer.locator('nav')).toHaveCount(0);
+      await expect(footer.locator('.site-footer__nav, .site-footer__site')).toHaveCount(0);
+      await expect(footer.locator('a[href*="monicaenglish.com"]')).toHaveCount(0);
+      for (const label of ['연구소 소개', '수강 신청', '소식·자료', '강의 후기']) {
+        await expect(footer.getByText(label, { exact: true })).toHaveCount(0);
+      }
+      const links = footer.locator('a');
+      await expect(links).toHaveCount(1);
+      await expect(links.first()).toHaveAttribute('href', 'tel:070-4655-7905');
+    });
+  }
+
+  test('footer 항목이 연구소명 → 주소 → 전화 → 사업자등록번호 → copyright 순서와 확정 문구로 표시된다', async ({ page }) => {
+    await page.goto('/');
+    let prevBottom = -Infinity;
+    const gaps = [];
+    for (const [selector, text] of FOOTER_ITEMS) {
+      const item = page.locator(selector);
+      await expect(item).toHaveText(text);
+      const box = await item.boundingBox();
+      expect(box.y).toBeGreaterThanOrEqual(prevBottom - 0.5);
+      if (prevBottom !== -Infinity) gaps.push(box.y - prevBottom);
+      prevBottom = box.y + box.height;
+    }
+    // 주소 → 전화 → 사업자등록번호 사이 간격이 같아야 한다(<address> 기본 margin 잔존 방지).
+    // gaps = [brand→주소, 주소→전화, 전화→사업자등록번호, 사업자등록번호→copyright]
+    expect(Math.abs(gaps[1] - gaps[2])).toBeLessThanOrEqual(1);
+  });
+
+  for (const viewport of VIEWPORTS) {
+    test(`${viewport.name}에서 footer 항목이 가운데 정렬되고 copyright가 구분선 아래 작은 글씨로 표시된다`, async ({ page }) => {
+      await page.setViewportSize({ width: viewport.width, height: viewport.height });
+      await page.goto('/');
+      const m = await page.evaluate((selectors) => {
+        const inner = document.querySelector('.site-footer__inner');
+        const ir = inner.getBoundingClientRect();
+        // 각 항목의 실제 글자 영역(Range)을 줄 단위로 묶어(전화처럼 text + <a>로 나뉜 조각도 한 줄로 합침)
+        // 줄마다 중심을 inner 중심과 비교한다(좁은 폭에서 줄바꿈된 주소도 줄마다 확인).
+        const lineCenters = (el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          const lines = new Map();
+          for (const r of range.getClientRects()) {
+            if (r.width <= 0) continue;
+            const key = Math.round(r.top + r.height / 2);
+            const k = [...lines.keys()].find((t) => Math.abs(t - key) <= 3) ?? key;
+            const cur = lines.get(k) || { left: Infinity, right: -Infinity };
+            lines.set(k, { left: Math.min(cur.left, r.left), right: Math.max(cur.right, r.right) });
+          }
+          return [...lines.values()].map((l) => (l.left + l.right) / 2);
+        };
+        const rows = [...new Set(selectors)].map((s) => {
+          const el = document.querySelector(s);
+          return { s, align: getComputedStyle(el).textAlign, fontSize: parseFloat(getComputedStyle(el).fontSize), centers: lineCenters(el) };
+        });
+        const copyright = document.querySelector('.site-footer__copyright');
+        const cs = getComputedStyle(copyright);
+        const regNo = document.querySelector('.site-footer__reg-no').getBoundingClientRect();
+        return {
+          innerCenter: ir.left + ir.width / 2,
+          innerWidth: ir.width,
+          display: getComputedStyle(inner).display,
+          rows,
+          copyright: {
+            top: copyright.getBoundingClientRect().top,
+            width: copyright.getBoundingClientRect().width,
+            borderTop: cs.borderTopStyle + ' ' + cs.borderTopWidth,
+          },
+          regNoBottom: regNo.bottom,
+          hscroll: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        };
+      }, FOOTER_ITEMS.map(([s]) => s));
+
+      expect(m.display).toBe('flex');
+      for (const row of m.rows) {
+        expect(row.align, row.s).toBe('center');
+        expect(row.centers.length, row.s).toBeGreaterThan(0);
+        for (const c of row.centers) {
+          // 글자 폭 반올림 오차만 허용(2px).
+          expect(Math.abs(c - m.innerCenter), row.s).toBeLessThanOrEqual(2);
+        }
+      }
+      const size = Object.fromEntries(m.rows.map((r) => [r.s, r.fontSize]));
+      expect(size['.site-footer__brand']).toBeGreaterThan(size['.site-footer__address']);
+      expect(size['.site-footer__address']).toBe(size['.site-footer__reg-no']);
+      expect(size['.site-footer__copyright']).toBeLessThan(size['.site-footer__address']);
+
+      expect(m.copyright.borderTop).toBe('solid 1px');
+      expect(m.copyright.top).toBeGreaterThan(m.regNoBottom);
+      // 구분선은 inner 전체 폭에 걸린다.
+      expect(Math.abs(m.copyright.width - m.innerWidth)).toBeLessThanOrEqual(1);
+      expect(m.hscroll).toBeLessThanOrEqual(0);
     });
   }
 });
@@ -3850,6 +3992,67 @@ test.describe('P13-T30E(Task B): 관리자 메뉴 UI Polish', () => {
     await expect(allReviewRow.locator('td').nth(3)).toHaveText('강의 후기');
   });
 
+  // 관리자 메뉴 계층 구분(2026-12-27): 상위/하위 메뉴 계층 시각 구분. 최상위 행은 admin-menu-row--top class + 하위 행과 다른 옅은 배경 +
+  // semibold 메뉴명, 하위 행은 표 기본 흰 배경 + 기존 들여쓰기, 두 번째 이후 최상위 행 위에는 그룹 경계선.
+  // 열 개수·관리 버튼 구성은 그대로인지도 함께 본다. 색은 정확한 RGB가 아니라 "서로 다른지/표 배경과 같은지"만 비교한다.
+  test('/admin/menus: 상위 메뉴 행은 옅은 배경·굵은 메뉴명·그룹 경계선으로, 하위 메뉴 행은 흰 배경·들여쓰기로 구분된다', async ({ page }) => {
+    await page.goto('/admin/menus');
+    const rows = page.locator('#menu-list-body tr');
+    await expect(rows.first()).toBeVisible();
+
+    const m = await page.evaluate(() => {
+      const trs = [...document.querySelectorAll('#menu-list-body > tr')];
+      const tableBg = getComputedStyle(document.querySelector('#menu-list-body').closest('table')).backgroundColor;
+      return {
+        tableBg,
+        rows: trs.map((tr, i) => {
+          const td = tr.querySelector('td');
+          const label = tr.querySelector('.admin-menu-row__label');
+          return {
+            i,
+            top: tr.classList.contains('admin-menu-row--top'),
+            child: tr.classList.contains('admin-menu-row--child'),
+            cells: tr.children.length,
+            buttons: [...tr.lastElementChild.querySelectorAll('a.btn, button.btn')].map((b) => b.textContent.trim()),
+            bg: getComputedStyle(td).backgroundColor,
+            borderTop: getComputedStyle(td).borderTopWidth + ' ' + getComputedStyle(td).borderTopColor,
+            weight: Number(getComputedStyle(label).fontWeight),
+            indent: parseFloat(getComputedStyle(label).paddingLeft),
+          };
+        }),
+      };
+    });
+
+    const tops = m.rows.filter((r) => r.top);
+    const children = m.rows.filter((r) => r.child);
+    expect(tops.length).toBeGreaterThanOrEqual(2);
+    expect(children.length).toBeGreaterThan(0);
+    // 모든 행은 top 또는 child 중 정확히 하나다.
+    for (const r of m.rows) expect(r.top !== r.child, `row ${r.i}`).toBe(true);
+    // 열 7개, 관리 열 버튼 구성(수정/전환/삭제)은 계층과 무관하게 같다.
+    for (const r of m.rows) {
+      expect(r.cells, `row ${r.i}`).toBe(7);
+      expect(r.buttons[0], `row ${r.i}`).toBe('수정');
+      expect(r.buttons[r.buttons.length - 1], `row ${r.i}`).toBe('삭제');
+    }
+
+    for (const r of tops) {
+      expect(r.bg, `top row ${r.i}`).not.toBe(m.tableBg);
+      expect(r.weight, `top row ${r.i}`).toBeGreaterThanOrEqual(600);
+      expect(r.indent, `top row ${r.i}`).toBe(0);
+    }
+    for (const r of children) {
+      expect(r.bg, `child row ${r.i}`).toBe(m.tableBg);
+      expect(r.weight, `child row ${r.i}`).toBeLessThan(600);
+      expect(r.indent, `child row ${r.i}`).toBeGreaterThan(0);
+    }
+    // 그룹 경계선: 두 번째 이후 최상위 행의 위 경계선은 바로 아래 하위 행의 위 경계선과 다르다(첫 행은 thead 아래라 제외).
+    const firstChild = children[0];
+    for (const r of tops.filter((t) => t.i > 0)) {
+      expect(r.borderTop, `top row ${r.i}`).not.toBe(firstChild.borderTop);
+    }
+  });
+
   // P13-T33: BOARD_LIST+REVIEW+targetSubvalue 조합의 "강의 후기(정규 강좌)" 표시는 seed row가 아니라
   // Menu UI의 범용 formatter 기능이다 - 관리자가 이 조합의 메뉴를 새로 만들 가능성은 여전히 남아있고
   // (예: 과거처럼 REVIEW를 다시 세분화하고 싶어질 경우), 이 능력 자체가 seed 구조 변경으로 사라져서는
@@ -4897,6 +5100,56 @@ test.describe('P14-T10: Admin Content Read View', () => {
     expect(overflowX).toBeLessThanOrEqual(0);
     expect(pageErrors, `pageerror: ${pageErrors.join(', ')}`).toEqual([]);
   });
+});
+
+// 관리자 CSS 주석 조기 종료 수정(2026-12-27): admin.css Feedback 주석 안 "--bs-success-*/"의 "*/"가 주석을 조기 종료해
+// 바로 뒤 `.alert { border-radius: var(--admin-radius); font-size: 0.90625rem }` 규칙 전체가 무효였다(Bootstrap 기본
+// radius/글자 크기로 표시). 실제 표시 경로(AdminDisplay.showStatus)로 success/error alert를 띄워 이 규칙이 적용되는지,
+// 의미 색(Tokens의 --bs-*-subtle 재정의)은 그대로인지 본다. 서버 데이터는 바꾸지 않는다.
+test.describe('관리자 .alert 스타일 적용', () => {
+  test.skip(!ADMIN_LOGIN_ID || !ADMIN_PASSWORD, 'ADMIN_LOGIN_ID/ADMIN_PASSWORD 환경변수가 설정되지 않아 건너뜀');
+
+  test.beforeEach(async ({ context, baseURL }) => {
+    await loginAsAdmin(context, baseURL);
+  });
+
+  for (const width of [1440, 375]) {
+    for (const [path, selector] of [['/admin/menus', '#admin-list-status'], ['/admin/password', '#errorMessage']]) {
+      test(`${width}px ${path}: success/error alert에 Admin radius·글자 크기가 적용되고 의미 색은 유지된다`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForFunction(() => window.AdminDisplay && typeof window.AdminDisplay.showStatus === 'function');
+        const m = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          const root = getComputedStyle(document.documentElement);
+          const read = (type) => {
+            window.AdminDisplay.showStatus(el, `alert 스타일 확인 ${type}`, type);
+            el.style.display = '';
+            const cs = getComputedStyle(el);
+            return { radius: cs.borderTopLeftRadius, fontSize: parseFloat(cs.fontSize), bg: cs.backgroundColor, color: cs.color };
+          };
+          const result = {
+            adminRadius: root.getPropertyValue('--admin-radius').trim(),
+            expectedFontSize: parseFloat(root.fontSize) * 0.90625,
+            success: read('success'),
+            error: read('error'),
+          };
+          window.AdminDisplay.clearStatus(el);
+          return result;
+        }, selector);
+
+        for (const state of ['success', 'error']) {
+          expect(m[state].radius, state).toBe(m.adminRadius);
+          expect(Math.abs(m[state].fontSize - m.expectedFontSize), state).toBeLessThanOrEqual(0.01);
+        }
+        // Tokens의 --bs-success-bg-subtle(#E6F0E9)/--bs-danger-bg-subtle(#F7E6E3), *-text-emphasis(#1F4A2E/#7A2620).
+        expect(m.success.bg).toBe('rgb(230, 240, 233)');
+        expect(m.success.color).toBe('rgb(31, 74, 46)');
+        expect(m.error.bg).toBe('rgb(247, 230, 227)');
+        expect(m.error.color).toBe('rgb(122, 38, 32)');
+      });
+    }
+  }
 });
 
 // P14-T9C-1: Admin List Presentation & Feedback. 공통 helper(admin-display.js)는 Node 단위 테스트에서 깊게 검증하므로,

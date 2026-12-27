@@ -726,7 +726,8 @@ textarea.form-control {
 
 /* ===== Feedback ===== */
 /* P14-T9B(2차 보강): radius뿐 아니라 실제 배경/텍스트 색도 Admin 톤으로 정돈한다(위 Tokens의
-   --bs-success-*/--bs-danger-* subtle 변수 재정의로 적용됨, 의미 색상은 유지). */
+   --bs-success-*, --bs-danger-* subtle 변수 재정의로 적용됨, 의미 색상은 유지).
+   (주석 안에 "*" 바로 뒤 "/"를 쓰면 주석이 그 자리에서 닫혀 다음 규칙(.alert)이 무효가 되므로 쓰지 않는다.) */
 .alert {
     border-radius: var(--admin-radius);
     font-size: 0.90625rem;
@@ -1057,6 +1058,26 @@ textarea.form-control {
     content: "└";
     margin-right: 0.375rem;
     color: var(--admin-text-muted);
+}
+
+/* 관리자 메뉴 계층 구분(2026-12-27): 상위/하위 메뉴 계층 구분. 최상위 행(.admin-menu-row--top)은 thead와 같은 옅은 warm 배경 +
+   semibold 메뉴명, 하위 행은 기존 흰 배경·들여쓰기 그대로. 두 번째 이후 최상위 행 위에는 기존 행 구분선보다
+   한 단계 진한 선을 그어 메뉴 그룹 경계를 보인다. 열 구성·버튼 위치·padding은 바꾸지 않는다. */
+#menu-list-body > tr.admin-menu-row--top > td {
+    background-color: var(--admin-bg);
+}
+
+/* 공통 hover(#FBFAF7)는 --admin-bg보다 밝아 최상위 행에서는 hover 시 오히려 옅어지므로 한 단계 진하게 둔다. */
+#menu-list-body > tr.admin-menu-row--top:hover > td {
+    background-color: var(--admin-surface-muted);
+}
+
+#menu-list-body > tr.admin-menu-row--top:not(:first-child) > td {
+    border-top: 1px solid var(--admin-border-strong);
+}
+
+.admin-menu-row--top .admin-menu-row__label {
+    font-weight: 600;
 }
 
 /* ===== Login ===== */

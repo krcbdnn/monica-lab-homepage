@@ -2049,6 +2049,19 @@ Phase 14 이후 실제 운영 배포/발주처 전달을 위한 최소 작업 Ph
 - 구현 결과(P15-T9, develop `3a78db2` 기준 브랜치 `feature/p15-t9-external-image-deploy`, commit `d1e6ab1` - PR #176, CI `test-and-build` pass): 위 산출물대로 변경. 정적 검증 - `docker compose config --images` = `mariadb:11.4.12`/`nginx:1.27-alpine`/`monica-lab-homepage-app:latest`, project `name` = `monica-lab-homepage`, app `build` 유지, volume `db_data` 이름 `monica-lab-homepage_db_data` 무변경, `docker compose config --quiet` 통과, `git diff --check` 통과, 운영 절차 문서의 서버 `up -d --build` 잔존 0건(ARCHITECTURE P15-T0 결정 단락은 "P15-T9로 대체" 표시 후 이력 유지, TASK.md 로컬 검증 기록 유지). `./gradlew build` BUILD SUCCESSFUL(문서/compose만 변경되어 Gradle task 전부 UP-TO-DATE - test 재실행 없음, PR CI에서 재실행). Docker Desktop 미실행·image build/save/load·로컬 stack 재생성 없음(`d1e6ab1` 시점 기준. 로컬 리허설은 이후 `S` 기준으로 수행 - 위 리허설 결과). 최종 문서 점검 - OPERATIONS의 모든 `docker compose pull`이 `db nginx` 지정(service 미지정 pull 0건), §6/§15-1/§15-2/§13-1/§16-3/§20과 GIT_WORKFLOW §6-1의 순서를 "tag checkout → `.env`/TLS → image build·전달·load·revision 검증 → `pull db nginx` → `up -d --no-build --pull never` → 실행 image ID 확인"으로 정렬, rollback/복원 시 서버 보관 image는 load 생략 후 revision 검증부터 수행하도록 §20-4에 명시.
 - 보안 보완 결과(D-T9-8 - commit `f60f478`(`S`), PR #176 push, CI `test-and-build` pass, 로컬 리허설 수행 - 위 리허설 결과): `.dockerignore`에 `src/main/resources/application-local.yml` 1줄 추가, OPERATIONS §20-2를 `git archive` 추출 context 기반 절차(추출 목록 diff, `application-local.yml` 부재, gradlew LF, jar 파일 이름 목록 검사, 비밀값 비출력 주의)로 재작성, §20-1과 §20 이름 규칙 표(revision 기준 빌드 머신/서버 구분, build context 행), ARCHITECTURE P15-T9 단락, GIT_WORKFLOW §6-1, 본 절 D-T9-2/D-T9-4 보충과 D-T9-8 추가. `git diff --check` 통과. 리허설 확인 결과(로컬): `git archive` 추출 결과 검증 - 확인, jar 검사 명령(`docker create`/`cp`/`rm`, `unzip -Z1`) 동작 - 확인(Git Bash에서는 `MSYS_NO_PATHCONV=1` 설정 상태로 실행), 빌드 머신 `unzip` - 있음(Git Bash UnZip 6.00), 기존 로컬 image(`:pre-p15-t9` = `821c51add1a6…`, `monica-lab-homepage:local`)의 `application-local.yml` 포함 여부 - **미확인**(리허설에서 검사하지 않음 - 서버 전달 금지 유지). 리허설 대상 revision = `S`(`f60f478`, `d1e6ab1` 아님).
 
+### P15-T10. Public Footer Simplify
+- 분류: `v1.1.3` 운영 배포 이후 발주처 요청에 따른 공개 Footer 디자인 변경. 새 기능·route·Entity 없음.
+- 의존성: P14-T2B(Footer 4-link), P13-T34(사업자 정보), `v1.1.3` 배포 완료
+- 산출물: `home/layout/footer.html`, `static/css/home.css`(Footer 구간과 Page 상세 주석 1곳), `frontend-tests/visual-regression.spec.js`, `docs/ARCHITECTURE.md`(Footer 설명 1줄), 본 문서.
+- 작업 내용: Footer에서 바로가기 링크 4개(`연구소 소개`/`수강 신청`/`소식·자료`/`강의 후기`, `.site-footer__nav`)와 도메인 self-link(`www.monicaenglish.com`, `.site-footer__site`)를 제거하고, 연구소명·주소·전화·사업자등록번호·copyright만 남긴다. 데스크톱(900px 이상)의 2단 grid(P14-T2 F2)를 없애고 모든 폭에서 가운데 정렬 1열로 표시한다. 연구소명은 사업자 정보보다 한 단계 크게(1.0625rem/700), 사업자 정보는 기존 `--fs-meta`, copyright는 기존처럼 hairline 구분선 아래 0.8125rem. 배경·테두리·색 token은 그대로.
+- 유지: 기존 class 이름(`site-footer__brand`/`__business`/`__address`/`__phone`/`__reg-no`/`__copyright`), 사업자 정보·copyright 문구, 전화 `tel:` 링크, 전화·사업자등록번호 nowrap.
+- 변경 금지: Header/menu 구현, Java main/DTO/Service/Controller, DB/Flyway, JS, 다른 화면 CSS.
+- 위험: Footer 링크를 검사하던 Playwright 테스트(P13-T16 강의 후기 링크, P13-T17 연구소 소개·도메인 링크, P13-T34 4-link·self-link 재확인) 갱신 필요. Page 상세 제목 좌측과 Footer 연구소명 좌측이 같던 정렬(P14-T5 이후 운영 F-2 판정 항목)은 Footer가 가운데 정렬이 되면서 더 이상 성립하지 않는다(의도된 변경).
+- 검증: `./gradlew build`(JUnit 포함), Footer 관련 Playwright(갱신·추가 케이스 포함), 데스크톱·모바일 실화면 확인.
+- DoD: Footer에 링크 4개·도메인 링크 없음, 남는 5개 정보 문구 무변경, 375/768/1024/1440px 모두 가운데 정렬·가로 overflow 없음, copyright가 구분선 아래, 관련 Playwright 통과, `./gradlew build` 통과, `docker-compose.local-test.yml` 미포함.
+- 구현 결과(P15-T10, 로컬 - develop `f130bf3` 기준 브랜치 `feature/public-footer-simplify`, 아래 검증은 커밋 전 로컬 기준): 위 산출물대로 변경. `<address>`의 Bootstrap 기본 margin-bottom(1rem)이 남아 전화 → 사업자등록번호 간격만 넓던 문제를 실화면 캡처에서 발견해 `<address>`도 inner와 같은 column/gap(0.25rem)으로 맞췄다(행 간격 균일성 assertion 추가). 테스트 갱신: P13-T16 footer "강의 후기" 링크 검사 삭제, P13-T17 "헤더/푸터 연구소 소개" → 헤더만, P13-T17 도메인 링크 검사 삭제(overflow 반복 검사는 제목만 변경), P13-T34 4-link·self-link 재확인 2개 삭제, P15-T10 describe 신규 7개(링크 부재 `/`·`/boards`, 항목 순서·문구·행 간격, 4개 폭 가운데 정렬·글자 크기 위계·copyright 구분선·overflow).
+  - **테스트 결과**: `./gradlew cleanTest build` BUILD SUCCESSFUL(JUnit 804, failures/errors/skipped 0). Playwright(일회용 MariaDB + `bootRun` 18080, Footer/Header/공개 화면 관련 132개 선택 실행) 132 passed / 0 failed. 1차 실행에서 1개(P13-T17 1024px overflow)가 `page.goto` load 30초 timeout으로 실패했으나 assertion 실패가 아니었고 같은 코드의 재실행에서 통과(일시 지연). Playwright 전체 suite는 이번에 실행하지 않았다.
+
 ### Phase 15 의존성 그래프
 
 ```
@@ -2060,6 +2073,8 @@ P15-T0 ─┬─ P15-T1 ─┬──────────── P15-T5
         └─ P15-T7A ── P15-T7B(CLIENT asset) ────┘ (launch checklist에서 확인)
 
 P15-T8 ── P15-T9(외부 app image build 배포, v1.1.0 이후) ── Release(v1.1.1)/Launch
+
+v1.1.3 배포 ── P15-T10(Footer 간소화) ── 다음 Release
 ```
 
 ### Phase 15 실행 순서
