@@ -3930,6 +3930,67 @@ test.describe('P13-T30E(Task B): 관리자 메뉴 UI Polish', () => {
     await expect(allReviewRow.locator('td').nth(3)).toHaveText('강의 후기');
   });
 
+  // 관리자 메뉴 계층 구분(2026-12-27): 상위/하위 메뉴 계층 시각 구분. 최상위 행은 admin-menu-row--top class + 하위 행과 다른 옅은 배경 +
+  // semibold 메뉴명, 하위 행은 표 기본 흰 배경 + 기존 들여쓰기, 두 번째 이후 최상위 행 위에는 그룹 경계선.
+  // 열 개수·관리 버튼 구성은 그대로인지도 함께 본다. 색은 정확한 RGB가 아니라 "서로 다른지/표 배경과 같은지"만 비교한다.
+  test('/admin/menus: 상위 메뉴 행은 옅은 배경·굵은 메뉴명·그룹 경계선으로, 하위 메뉴 행은 흰 배경·들여쓰기로 구분된다', async ({ page }) => {
+    await page.goto('/admin/menus');
+    const rows = page.locator('#menu-list-body tr');
+    await expect(rows.first()).toBeVisible();
+
+    const m = await page.evaluate(() => {
+      const trs = [...document.querySelectorAll('#menu-list-body > tr')];
+      const tableBg = getComputedStyle(document.querySelector('#menu-list-body').closest('table')).backgroundColor;
+      return {
+        tableBg,
+        rows: trs.map((tr, i) => {
+          const td = tr.querySelector('td');
+          const label = tr.querySelector('.admin-menu-row__label');
+          return {
+            i,
+            top: tr.classList.contains('admin-menu-row--top'),
+            child: tr.classList.contains('admin-menu-row--child'),
+            cells: tr.children.length,
+            buttons: [...tr.lastElementChild.querySelectorAll('a.btn, button.btn')].map((b) => b.textContent.trim()),
+            bg: getComputedStyle(td).backgroundColor,
+            borderTop: getComputedStyle(td).borderTopWidth + ' ' + getComputedStyle(td).borderTopColor,
+            weight: Number(getComputedStyle(label).fontWeight),
+            indent: parseFloat(getComputedStyle(label).paddingLeft),
+          };
+        }),
+      };
+    });
+
+    const tops = m.rows.filter((r) => r.top);
+    const children = m.rows.filter((r) => r.child);
+    expect(tops.length).toBeGreaterThanOrEqual(2);
+    expect(children.length).toBeGreaterThan(0);
+    // 모든 행은 top 또는 child 중 정확히 하나다.
+    for (const r of m.rows) expect(r.top !== r.child, `row ${r.i}`).toBe(true);
+    // 열 7개, 관리 열 버튼 구성(수정/전환/삭제)은 계층과 무관하게 같다.
+    for (const r of m.rows) {
+      expect(r.cells, `row ${r.i}`).toBe(7);
+      expect(r.buttons[0], `row ${r.i}`).toBe('수정');
+      expect(r.buttons[r.buttons.length - 1], `row ${r.i}`).toBe('삭제');
+    }
+
+    for (const r of tops) {
+      expect(r.bg, `top row ${r.i}`).not.toBe(m.tableBg);
+      expect(r.weight, `top row ${r.i}`).toBeGreaterThanOrEqual(600);
+      expect(r.indent, `top row ${r.i}`).toBe(0);
+    }
+    for (const r of children) {
+      expect(r.bg, `child row ${r.i}`).toBe(m.tableBg);
+      expect(r.weight, `child row ${r.i}`).toBeLessThan(600);
+      expect(r.indent, `child row ${r.i}`).toBeGreaterThan(0);
+    }
+    // 그룹 경계선: 두 번째 이후 최상위 행의 위 경계선은 바로 아래 하위 행의 위 경계선과 다르다(첫 행은 thead 아래라 제외).
+    const firstChild = children[0];
+    for (const r of tops.filter((t) => t.i > 0)) {
+      expect(r.borderTop, `top row ${r.i}`).not.toBe(firstChild.borderTop);
+    }
+  });
+
   // P13-T33: BOARD_LIST+REVIEW+targetSubvalue 조합의 "강의 후기(정규 강좌)" 표시는 seed row가 아니라
   // Menu UI의 범용 formatter 기능이다 - 관리자가 이 조합의 메뉴를 새로 만들 가능성은 여전히 남아있고
   // (예: 과거처럼 REVIEW를 다시 세분화하고 싶어질 경우), 이 능력 자체가 seed 구조 변경으로 사라져서는

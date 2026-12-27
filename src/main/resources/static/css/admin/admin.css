@@ -1059,6 +1059,26 @@ textarea.form-control {
     color: var(--admin-text-muted);
 }
 
+/* 관리자 메뉴 계층 구분(2026-12-27): 상위/하위 메뉴 계층 구분. 최상위 행(.admin-menu-row--top)은 thead와 같은 옅은 warm 배경 +
+   semibold 메뉴명, 하위 행은 기존 흰 배경·들여쓰기 그대로. 두 번째 이후 최상위 행 위에는 기존 행 구분선보다
+   한 단계 진한 선을 그어 메뉴 그룹 경계를 보인다. 열 구성·버튼 위치·padding은 바꾸지 않는다. */
+#menu-list-body > tr.admin-menu-row--top > td {
+    background-color: var(--admin-bg);
+}
+
+/* 공통 hover(#FBFAF7)는 --admin-bg보다 밝아 최상위 행에서는 hover 시 오히려 옅어지므로 한 단계 진하게 둔다. */
+#menu-list-body > tr.admin-menu-row--top:hover > td {
+    background-color: var(--admin-surface-muted);
+}
+
+#menu-list-body > tr.admin-menu-row--top:not(:first-child) > td {
+    border-top: 1px solid var(--admin-border-strong);
+}
+
+.admin-menu-row--top .admin-menu-row__label {
+    font-weight: 600;
+}
+
 /* ===== Login ===== */
 /* P14-T9B: login.html은 공통 admin/layout/default.html을 쓰지 않는 독립 화면이다.
    P14-T9B(3차 보강): 실제 화면이 "Bootstrap sample form"처럼 보인다는 피드백에 따라 warm-neutral
