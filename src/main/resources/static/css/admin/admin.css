@@ -726,7 +726,8 @@ textarea.form-control {
 
 /* ===== Feedback ===== */
 /* P14-T9B(2차 보강): radius뿐 아니라 실제 배경/텍스트 색도 Admin 톤으로 정돈한다(위 Tokens의
-   --bs-success-*/--bs-danger-* subtle 변수 재정의로 적용됨, 의미 색상은 유지). */
+   --bs-success-*, --bs-danger-* subtle 변수 재정의로 적용됨, 의미 색상은 유지).
+   (주석 안에 "*" 바로 뒤 "/"를 쓰면 주석이 그 자리에서 닫혀 다음 규칙(.alert)이 무효가 되므로 쓰지 않는다.) */
 .alert {
     border-radius: var(--admin-radius);
     font-size: 0.90625rem;

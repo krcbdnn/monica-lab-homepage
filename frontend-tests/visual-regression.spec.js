@@ -5089,6 +5089,56 @@ test.describe('P14-T10: Admin Content Read View', () => {
   });
 });
 
+// 관리자 CSS 주석 조기 종료 수정(2026-12-27): admin.css Feedback 주석 안 "--bs-success-*/"의 "*/"가 주석을 조기 종료해
+// 바로 뒤 `.alert { border-radius: var(--admin-radius); font-size: 0.90625rem }` 규칙 전체가 무효였다(Bootstrap 기본
+// radius/글자 크기로 표시). 실제 표시 경로(AdminDisplay.showStatus)로 success/error alert를 띄워 이 규칙이 적용되는지,
+// 의미 색(Tokens의 --bs-*-subtle 재정의)은 그대로인지 본다. 서버 데이터는 바꾸지 않는다.
+test.describe('관리자 .alert 스타일 적용', () => {
+  test.skip(!ADMIN_LOGIN_ID || !ADMIN_PASSWORD, 'ADMIN_LOGIN_ID/ADMIN_PASSWORD 환경변수가 설정되지 않아 건너뜀');
+
+  test.beforeEach(async ({ context, baseURL }) => {
+    await loginAsAdmin(context, baseURL);
+  });
+
+  for (const width of [1440, 375]) {
+    for (const [path, selector] of [['/admin/menus', '#admin-list-status'], ['/admin/password', '#errorMessage']]) {
+      test(`${width}px ${path}: success/error alert에 Admin radius·글자 크기가 적용되고 의미 색은 유지된다`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto(path);
+        await page.waitForFunction(() => window.AdminDisplay && typeof window.AdminDisplay.showStatus === 'function');
+        const m = await page.evaluate((sel) => {
+          const el = document.querySelector(sel);
+          const root = getComputedStyle(document.documentElement);
+          const read = (type) => {
+            window.AdminDisplay.showStatus(el, `alert 스타일 확인 ${type}`, type);
+            el.style.display = '';
+            const cs = getComputedStyle(el);
+            return { radius: cs.borderTopLeftRadius, fontSize: parseFloat(cs.fontSize), bg: cs.backgroundColor, color: cs.color };
+          };
+          const result = {
+            adminRadius: root.getPropertyValue('--admin-radius').trim(),
+            expectedFontSize: parseFloat(root.fontSize) * 0.90625,
+            success: read('success'),
+            error: read('error'),
+          };
+          window.AdminDisplay.clearStatus(el);
+          return result;
+        }, selector);
+
+        for (const state of ['success', 'error']) {
+          expect(m[state].radius, state).toBe(m.adminRadius);
+          expect(Math.abs(m[state].fontSize - m.expectedFontSize), state).toBeLessThanOrEqual(0.01);
+        }
+        // Tokens의 --bs-success-bg-subtle(#E6F0E9)/--bs-danger-bg-subtle(#F7E6E3), *-text-emphasis(#1F4A2E/#7A2620).
+        expect(m.success.bg).toBe('rgb(230, 240, 233)');
+        expect(m.success.color).toBe('rgb(31, 74, 46)');
+        expect(m.error.bg).toBe('rgb(247, 230, 227)');
+        expect(m.error.color).toBe('rgb(122, 38, 32)');
+      });
+    }
+  }
+});
+
 // P14-T9C-1: Admin List Presentation & Feedback. 공통 helper(admin-display.js)는 Node 단위 테스트에서 깊게 검증하므로,
 // 여기서는 대표 화면(Board/Program 목록·상세, Popup)으로 실제 브라우저의 표시명/semantic badge/empty·error row/
 // 삭제·전환 feedback/XSS 안전성을 확인한다. 실패 경로는 page.route로 해당 요청만 mock한다(서버 데이터 무변경).
