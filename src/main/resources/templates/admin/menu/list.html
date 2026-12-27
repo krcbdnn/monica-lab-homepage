@@ -126,8 +126,12 @@
         // "상위 메뉴" 열은 같은 응답 안에서 id -> label을 미리 만들어 둔 맵으로 조회한다(별도 API 호출 없음).
         function renderRow(menu, labelById) {
             var tr = document.createElement('tr');
+            // 관리자 메뉴 계층 구분(2026-12-27): 최상위 행(parentId 없음)에는 admin-menu-row--top을 부여해 CSS가 옅은 배경/굵은 메뉴명/
+            // 그룹 경계선을 표시한다(표시 전용 class - 데이터/동작 무변경).
             if (menu.parentId) {
                 tr.classList.add('admin-menu-row--child');
+            } else {
+                tr.classList.add('admin-menu-row--top');
             }
 
             var labelTd = document.createElement('td');
