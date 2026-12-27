@@ -705,6 +705,55 @@ test.describe('P14-T3D: 메인 섹션 매크로 구성 계약', () => {
   });
 });
 
+// 공지사항 목록 CSS 주석 오류 수정(2026-12-27): home.css의 P13-T3 주석 안 "--color-*/"의 "*/"가 주석을
+// 조기 종료해 바로 뒤 `.notice-list` 규칙 전체가 무효였다(기본 bullet + 들여쓰기 노출). 공지가 있을 때
+// `.notice-list` 규칙이 실제로 적용되는지(bullet 없음, ul padding/margin 0, 상단 구분선, 항목이 목록 좌측선에서 시작) 본다.
+test.describe('공지사항 목록 .notice-list 스타일 적용', () => {
+  test.skip(!ADMIN_LOGIN_ID || !ADMIN_PASSWORD, 'ADMIN_LOGIN_ID/ADMIN_PASSWORD 환경변수가 설정되지 않아 건너뜀');
+
+  test.beforeEach(async ({ context, baseURL, tracker }) => {
+    await loginAsAdmin(context, baseURL);
+    const xsrfToken = await getXsrfToken(context);
+    const res = await context.request.post(`${baseURL}/api/admin/boards`, {
+      headers: { 'X-XSRF-TOKEN': xsrfToken },
+      data: { boardType: 'NOTICE', title: `notice-list 스타일 확인 ${Date.now()}`, content: '<p>확인</p>', isPublic: true },
+    });
+    expect(res.ok()).toBeTruthy();
+    tracker.track('board', (await res.json()).data.id);
+  });
+
+  for (const width of [1440, 1024, 768, 375]) {
+    test(`${width}px에서 공지 목록에 기본 bullet·들여쓰기가 없고 .notice-list 규칙이 적용된다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const list = page.locator('#latest-notices .notice-list');
+      await expect(list).toBeVisible();
+      const m = await list.evaluate((ul) => {
+        const cs = getComputedStyle(ul);
+        const li = ul.querySelector('.notice-list__item');
+        const link = ul.querySelector('.notice-list__link');
+        return {
+          listStyleType: cs.listStyleType,
+          paddingLeft: cs.paddingLeft,
+          marginTop: cs.marginTop,
+          marginBottom: cs.marginBottom,
+          borderTop: cs.borderTopStyle + ' ' + cs.borderTopWidth,
+          itemListStyleType: getComputedStyle(li).listStyleType,
+          ulLeft: ul.getBoundingClientRect().left,
+          linkLeft: link.getBoundingClientRect().left,
+        };
+      });
+      expect(m.listStyleType).toBe('none');
+      expect(m.itemListStyleType).toBe('none');
+      expect(m.paddingLeft).toBe('0px');
+      expect(m.marginTop).toBe('0px');
+      expect(m.marginBottom).toBe('0px');
+      expect(m.borderTop).toBe('solid 1px');
+      expect(Math.abs(m.linkLeft - m.ulLeft)).toBeLessThanOrEqual(1);
+    });
+  }
+});
+
 // P14-T3D: Gallery "1 large + N small" 비대칭 mosaic 계약. :has() 없이 :first-child span +
 // grid-auto-flow:dense auto-placement만으로 구현했으므로, 실제로 첫 item이 더 크게 렌더되는지와
 // sparse(1~2건) 상태에서 layout이 무너지지 않는지를 실측으로 검증한다.
