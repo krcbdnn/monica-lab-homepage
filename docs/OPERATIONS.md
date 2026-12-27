@@ -203,9 +203,13 @@ release tag 생성(develop → main PR merge commit → main에 annotated tag)�
 ```bash
 cd <REPO_PATH>
 git fetch --tags origin
+umask 002                          # 바로 아래 git checkout과 같은 셸에서 실행(정적 파일을 nginx가 읽을 수 있게, §15-1)
 git checkout <DEPLOY_TAG>          # detached HEAD가 정상
 git status --porcelain             # 출력 없음이어야 한다(.env, data/는 gitignore 대상이라 표시되지 않음)
+find src/main/resources/static -type f ! -perm -o=r | wc -l   # 0이어야 한다. 0이 아니면 중단(chmod로 우회하지 않는다, §15-1)
 ```
+
+nginx가 아직 기동하지 않았으므로 CSS 응답은 이 시점에 확인하지 않고 §16-4 smoke에서 확인한다.
 
 1. §4 `.env` 작성, `docker compose config --quiet` 통과.
 2. `data/uploads`, `data/certs`, `data/certbot` 디렉토리 존재 확인(§2).
@@ -469,7 +473,7 @@ chmod 600 <BACKUP_DIR>/*-$TS*
 새 서버(빈 volume)로 복원하는 순서:
 
 1. §2/§4 준비. `.env`는 Bitwarden Password Manager 보관함의 사본을 사용한다. 새 volume을 처음 만들 때 그 `.env`의 DB 자격 증명으로 DB 계정이 새로 생성된다(§4). dump(§12, `--databases monica_lab`)에는 DB 계정·권한 정보가 포함되지 않으므로 새 계정과 충돌하지 않는다. 반면 dump에는 애플리케이션의 `admin` 행이 포함되므로, 복원한 뒤 관리자 비밀번호는 `.env`의 `ADMIN_PASSWORD`가 아니라 복원된 DB에 저장된 값이다(§5: 같은 login_id가 이미 있으면 관리자를 새로 만들지 않는다).
-2. **백업 시점의 release tag**(`deployed-<TS>.txt`)를 checkout한다. dump의 schema와 코드 버전을 맞춘다.
+2. **백업 시점의 release tag**(`deployed-<TS>.txt`)를 checkout한다. dump의 schema와 코드 버전을 맞춘다(checkout 권한은 §15-1과 같이 같은 셸에서 `umask 002` 후 checkout하고, 정적 파일 others 읽기 불가 0건을 확인한다).
 3. DB만 먼저 기동해 dump를 넣는다.
 
    ```bash
@@ -534,8 +538,14 @@ cd <REPO_PATH>
 git fetch --tags origin
 git show --no-patch <DEPLOY_TAG>                 # 대상 tag 확인(main의 annotated tag)
 # §12 백업
+umask 002                                        # 바로 아래 git checkout과 같은 셸에서 실행(셸 전체 umask 077 금지, §17)
 git checkout <DEPLOY_TAG>
 git status --porcelain                           # 출력 없음
+# checkout 직후 검사 - 하나라도 기대와 다르면 여기서 중단한다(:latest 변경·app 교체 금지, chmod로 우회하지 않는다)
+find src/main/resources/static -type f ! -perm -o=r | wc -l    # 0이어야 한다
+for p in /css/home.css /css/admin/admin.css; do                # 둘 다 200이어야 한다
+  curl --resolve <DOMAIN>:443:127.0.0.1 --connect-timeout 5 --max-time 15 -s -o /dev/null -w "%{http_code} $p\n" https://<DOMAIN>$p
+done
 docker compose config --quiet
 # §20-2~20-4: 빌드 머신에서 <DEPLOY_TAG> app image build → 전달 → load·revision 검증 → :latest tag
 docker compose pull db nginx                     # mariadb/nginx image만 받는다
@@ -549,7 +559,16 @@ docker compose logs --tail=200 app
 - `--pull never`이므로 필요한 image가 서버에 없으면 기동이 실패한다(registry에서 대체 image를 받지 않는다). `mariadb`/`nginx`는 직전의 `docker compose pull db nginx`로 준비한다. `docker compose pull`(service 지정 없음)은 app image까지 registry에서 받으려 하므로 쓰지 않는다.
 - app image build는 빌드 머신의 외부 네트워크가 필요하다(§2 "빌드 머신").
 - 직전 tag의 app image(`monica-lab-homepage-app:<PREVIOUS_TAG>`)는 rollback용으로 서버에 남긴다(§20-6).
-- 컨테이너가 재생성되면 그 컨테이너의 이전 Docker 로그는 사라진다. 이전 로그가 필요하면 배포 전에 `docker compose logs app > <BACKUP_DIR>/app-before-$TS.log`로 남긴다.
+- **checkout 권한(v1.1.4 배포 사고 재발 방지, `docs/DEPLOYMENTS.md`):** nginx worker는 정적 파일의 소유자가 아니므로 others 읽기 권한으로 파일을 읽는다. `git checkout`은 변경된 파일을 **같은 셸의 umask**로 다시 쓰므로, 셸 전체에 `umask 077`이 걸린 상태에서 checkout하면 변경 파일이 `600`이 되어 nginx가 `/css/…`에 403을 반환한다. 그래서 checkout 직전 **같은 셸**에서 `umask 002`를 적용하고(서버 기존 파일 `664` 기준), checkout 직후 정적 파일 others 읽기 불가 0건과 nginx 경유 `/css/home.css`·`/css/admin/admin.css` HTTP 200을 확인한다. 하나라도 실패하면 **`:latest` tag 변경(§20-4)과 app 교체(`up`) 전에 중단**하고 원인을 확인한다(수동 chmod로 우회하지 않는다. 복귀는 §15-2).
+- CSS 확인은 `curl --resolve <DOMAIN>:443:127.0.0.1`로 서버 자신의 nginx에 연결하되 TLS SNI·Host·인증서 검증은 실제 `<DOMAIN>`으로 한다(`-k` 없음).
+- 컨테이너가 재생성되면 그 컨테이너의 이전 Docker 로그는 사라진다. 이전 로그가 필요하면 배포 전에 고유한 `$TS` 파일명으로 남긴다. 로그 파일은 subshell 안에서만 `umask 077`·`noclobber`로 먼저 만들고(셸 전체 umask를 바꾸지 않는다), 권한 `600`을 확인한 뒤 `>>`로 기록한다.
+
+  ```bash
+  TS=$(date -u +%Y%m%dT%H%M%SZ); L=<BACKUP_DIR>/app-before-$TS.log
+  ( umask 077; set -o noclobber; : > "$L" )         # 이미 있으면 실패(덮어쓰지 않음). umask 077은 이 subshell 안에서만
+  stat -c '%a' "$L"                                 # 600이어야 한다. 아니면 중단
+  docker compose logs app >> "$L" 2>&1
+  ```
 - 배포 후 §16-4 smoke, 배포 기록(§11) 갱신.
 
 ### 15-2. Rollback
@@ -559,8 +578,14 @@ docker compose logs --tail=200 app
   ```bash
   cd <REPO_PATH>
   # 현재 상태 §12 백업
+  umask 002                                        # 바로 아래 git checkout과 같은 셸에서 실행(§15-1)
   git checkout <PREVIOUS_TAG>
   git status --porcelain                           # 출력 없음
+  # checkout 직후 검사(§15-1과 같음) - 하나라도 기대와 다르면 아래 docker tag(:latest 변경)·up 전에 중단(chmod로 우회하지 않는다)
+  find src/main/resources/static -type f ! -perm -o=r | wc -l    # 0이어야 한다
+  for p in /css/home.css /css/admin/admin.css; do                # 둘 다 200이어야 한다
+    curl --resolve <DOMAIN>:443:127.0.0.1 --connect-timeout 5 --max-time 15 -s -o /dev/null -w "%{http_code} $p\n" https://<DOMAIN>$p
+  done
   # 서버에 monica-lab-homepage-app:<PREVIOUS_TAG>가 남아 있으면 §20-4의 revision/platform 검증만 수행(archive hash/load 생략)
   # 없으면 빌드 머신에서 §20-2~20-3으로 다시 build·전달하고 §20-4 전체(hash 확인·load·검증) 수행
   # (§20의 <DEPLOY_TAG> 자리에 <PREVIOUS_TAG>) - "revision OK"일 때만:
@@ -622,7 +647,7 @@ curl -sI http://<DOMAIN>/.well-known/acme-challenge/none | head -1              
 echo | openssl s_client -connect <DOMAIN>:443 -servername <DOMAIN> 2>/dev/null | openssl x509 -noout -issuer -enddate
 curl -sI https://<DOMAIN>/ | grep -iE '^HTTP|strict-transport|^server'          # 200, max-age=31536000, "Server: nginx"(버전 없음)
 curl -s  https://<DOMAIN>/robots.txt                                             # User-agent: * / Disallow: /admin/ / Disallow: /api/admin/
-for p in / /boards /programs /pages/INTRODUCTION /css/home.css /actuator/health; do
+for p in / /boards /programs /pages/INTRODUCTION /css/home.css /css/admin/admin.css /actuator/health; do
   curl -s -o /dev/null -w "%{http_code} $p\n" https://<DOMAIN>$p                # 모두 200
 done
 curl -s -o /dev/null -w "%{http_code}\n" https://<DOMAIN>/no-such-path            # 404 (HTML 오류 페이지)
@@ -668,6 +693,7 @@ curl -s https://<DOMAIN>/ | grep -oE '<meta property="og:(url|image)" content="[
 | 운영 DB/volume에 복원 리허설 | 운영 데이터 덮어쓰기 - 리허설은 §13-2의 별도 컨테이너에서만 |
 | 백업 없이 migration 포함 release 배포 | Flyway는 forward-only라 되돌릴 방법이 백업 복원뿐 |
 | `git pull`/`git checkout`만 하고 app image 교체·revision 검증 생략, mutable branch(develop/main) 배포 | 정적 리소스와 app/template 버전 불일치, 배포 버전 추적 불가 |
+| 셸 전체 `umask 077` 등 엄격한 umask 상태에서 서버 `git checkout`, checkout 후 정적 파일 권한 문제를 수동 chmod로 우회 | 변경된 정적 파일이 `600`으로 생성되어 nginx가 403 반환(v1.1.4 배포 사고). checkout 직전 같은 셸에서 `umask 002`, 실패 시 중단(§15-1) |
 | 운영 서버에서 `docker compose up --build`/`docker compose build`/`docker build`(P15-T9) | 서버 메모리 부족(OOM)으로 실행 중 DB/app이 종료될 위험, 서버 Gradle/Maven outbound 의존 |
 | revision label이 서버 checkout HEAD와 다르거나 label이 없는 app image로 기동 | 정적 리소스·schema와 불일치, 출처 미확인 image 실행 |
 | `docker compose pull`(service 미지정)·registry에서 app image pull, `--pull never` 없이 기동 | 검증하지 않은 image로 대체될 위험(app image는 §20 archive로만 공급). service 미지정 pull은 `build:`가 있는 app도 pull 대상에 포함한다(로컬 확인 - §20-5) |
