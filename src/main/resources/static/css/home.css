@@ -1247,7 +1247,8 @@ html {
 }
 
 /* P13-T3: 메인 Notice/Gallery.
-   #latest-programs(.program-cards 등 P13-T2 선택자)는 건드리지 않고, 같은 --color-*/--space-*/--radius 토큰만 재사용한다. */
+   #latest-programs(.program-cards 등 P13-T2 선택자)는 건드리지 않고, 같은 --color-*, --space-*, --radius 토큰만 재사용한다.
+   (주석 안에 "*" 바로 뒤 "/"를 쓰면 주석이 그 자리에서 닫혀 다음 규칙(.notice-list)이 무효가 되므로 쓰지 않는다.) */
 
 /* Notice: 카드보다 읽기 쉬운 리스트. 긴 제목은 잘라내지 않고 최대 2줄까지 자연스럽게 표시한다(JS 절단 없음). */
 .notice-list {
