@@ -391,7 +391,7 @@ EXTERNAL_URL
 - fail-closed: orphan(부모가 없거나 GROUP이 아닌 parentId를 가리키는) 행, GROUP의 자식인데 그 자신도 `targetType=GROUP`인 비정상 행(정상 CRUD로는 생성 불가)은 트리 구성 알고리즘상 자연히 순회되지 않아 공개 화면에 노출되지 않는다. 별도 복구/자동수정 로직은 두지 않는다.
 - `HeaderMenuItem`(`id`, `label`, `href`, `openInNewTab`, `children`)은 Entity/`MenuTargetType`을 Thymeleaf에 노출하지 않기 위한 공개 전용 View 모델이며, `href`가 `null`인 항목만 GROUP(submenu trigger)이라는 사실만으로 템플릿이 분기한다. `targetType`별 href 계산(`GROUP→null`, `HOME→/`, `PAGE→/pages/{targetValue}`, `PROGRAM_LIST→targetValue 없으면 /programs, 있으면 /programs?programType={value}`, `BOARD_LIST→targetValue 없으면 /boards, 있으면 /boards?boardType={value}`, `INTERNAL_URL`/`EXTERNAL_URL→targetValue 그대로`)는 `MenuService`가 전담하고 Thymeleaf는 `targetType` 분기를 하지 않는다.
 - 헤더 마크업: 일반 메뉴는 `<a>`, GROUP은 `<a href="#">`가 아닌 `<button type="button" aria-expanded aria-controls>`로 렌더링한다. `openInNewTab=true`인 링크는 `target="_blank" rel="noopener noreferrer"`를 함께 렌더링한다(GROUP에는 적용되지 않음). `static/js/home/nav-submenu.js`(신규, `nav-toggle.js`와 별도 파일)가 desktop hover/click, mobile accordion, Escape, outside-click을 담당하며 실제 open 상태와 `aria-expanded`가 항상 일치하도록 `is-open` 클래스를 단일 source of truth로 사용한다(순수 함수 `resolveOpenGroupId`만 Node 테스트 대상; 키보드 포커스는 네이티브 Tab 이동 + `<button>`의 기본 Enter/Space 클릭 동작만으로 지원하며, focus 자체가 자동으로 여닫는 별도 로직은 두지 않는다).
-- Footer(`home/layout/footer.html`)는 P13-T30B에서도 동적화하지 않고 기존 4개 하드코딩 링크를 유지한다.
+- Footer(`home/layout/footer.html`)는 P13-T30B에서도 동적화하지 않는다(DB/menu 비의존 정적 fragment). P15-T10부터 Footer에는 바로가기 링크와 도메인 링크가 없고, 연구소명·사업자 정보(주소/전화/사업자등록번호)·copyright만 가운데 정렬로 표시한다.
 
 ### 최종 IA + 전체메뉴(P13-T30C)
 
