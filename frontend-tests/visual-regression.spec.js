@@ -687,14 +687,27 @@ test.describe('P14-T3D: 메인 섹션 매크로 구성 계약', () => {
     expect(bg).toBe('rgb(31, 58, 95)');
   });
 
-  test('데스크톱(1440px)에서 "공지사항"은 좌측 identity/우측 list의 2열 구성이다', async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
-    const titleBox = await page.locator('#latest-notices .section-title').boundingBox();
-    const listBox = await page.locator('#latest-notices .notice-list, #latest-notices .empty-state').first().boundingBox();
-    // 2열이라면 list가 title과 같은 높이 대역에서 title 오른쪽에 위치해야 한다(세로로 쌓이지 않음).
-    expect(listBox.x).toBeGreaterThan(titleBox.x + titleBox.width);
-  });
+  // 공지사항 배치 통일(2026-12-27): 요구사항 변경으로 데스크톱 2열(좌측 identity/우측 list) 계약을
+  // "다른 section과 같은 세로 배치"로 바꿨다. 1440/1024/768px 모두에서 list는 제목 아래·같은 좌측선에서
+  // 시작하고, 제목 → list 간격은 "갤러리" section의 제목 → 콘텐츠 간격과 같아야 한다(둘 다 전역 .section-title 간격).
+  for (const width of [1440, 1024, 768]) {
+    test(`${width}px에서 "공지사항"은 다른 section처럼 제목 아래에 list가 같은 좌측선으로 쌓인다`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      const titleBox = await page.locator('#latest-notices .section-title').boundingBox();
+      const listBox = await page.locator('#latest-notices .notice-list, #latest-notices .empty-state').first().boundingBox();
+      expect(listBox.y).toBeGreaterThanOrEqual(titleBox.y + titleBox.height);
+      expect(Math.abs(listBox.x - titleBox.x)).toBeLessThanOrEqual(1);
+
+      const galleryTitle = page.locator('#latest-gallery .section-title');
+      test.skip(await galleryTitle.count() === 0, '갤러리 section이 꺼져 있어 간격 비교 불가');
+      const gTitleBox = await galleryTitle.boundingBox();
+      const gContentBox = await page.locator('#latest-gallery .gallery-mosaic, #latest-gallery .empty-state').first().boundingBox();
+      const noticeGap = listBox.y - (titleBox.y + titleBox.height);
+      const galleryGap = gContentBox.y - (gTitleBox.y + gTitleBox.height);
+      expect(Math.abs(noticeGap - galleryGap)).toBeLessThanOrEqual(1);
+    });
+  }
 
   test('모바일(375px)에서 "공지사항"은 identity가 list 위에 세로로 쌓인다', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 900 });
